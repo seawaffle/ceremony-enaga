@@ -1,0 +1,219 @@
+# ceremony for Enaga (SmplTrek, Lofi-12 XT, CyDrums) — working plan
+
+C++20 rewrite of ~/workspace/ceremony (Rust) as an Enaga app (~/workspace/enaga).
+Build: `python3 -B ~/workspace/enaga/tools/build_app.py . --name CEREMONY` -> build/APP.ENA,
+card path /ENAGA/APPS/CEREMONY/APP.ENA. (`enaga build .` does the same: enaga-app.json names the folder.)
+Host tests: `python3 -B ~/workspace/enaga/tools/host_test.py .` (add --sanitize).
+Emulator: `ENAGA_EMULATOR=~/workspace/smpltrek-re/emulator python3 -B ~/workspace/enaga/tools/emulate.py <ABSOLUTE app dir> ...`
+(a relative `.` gives an empty app name and the card boots to NO APPS).
+Live panel (browser, keys/pads/knobs/audio): `ENAGA_EMULATOR=~/workspace/smpltrek-re/emulator python3 -B
+~/workspace/enaga/tools/panel.py ~/workspace/ceremony-enaga --file "/SAMPLES/MELODY.WAV=$HOME/workspace/ceremony/melody.wav"`
+then http://127.0.0.1:8766 and Enable audio (`-- --labels drum` for CyDrums labels).
+
+## Decisions (user, 2026-11-22)
+- Scope v1 = core: 8 tracks, drone/sequence, perlin seq, speed, filter, overdrive, crush/SRR,
+  4 modulators/track, mixer, bpm/swing, 12 scenes, WAV load, project save. Later: effect slots,
+  recording, visualizer, Turing/env follower extras.
+- Delay + reverb are SHARED sends (one global each), per-track send levels.
+- Projects: new simple format in /ENAGA/DATA/CEREMONY referencing a WAV path (no embedded audio).
+
+## Controls (my defaults; Enaga's device-neutral names, F1-F8 = the 2x4 function block in reading order)
+- Knobs A-D + SELECT LEFT/RIGHT: the current page's parameters, four at a time.
+- VALUE knob, or LEFT/RIGHT (except on the modulator page): select track.
+- Track pads = the lower row of eight, left to right (pads 0,2,...,14): select track. Upper row (odd pads) unused.
+  On the mixer page: mute; F1 + pad: solo.
+- STEP 1-12: recall scene; F1 + STEP: store scene.
+- F4: track page. F8: modulator page (LEFT/RIGHT picks modulator 1-4). F7: mixer. F3: project page.
+- F5: play/stop. F6: stop. OK: re-randomize track; F1 + OK: all tracks. On the project page OK opens the file menu.
+- F1 + CLR: the four knobs on screen (the group shown) rolled over their whole range; LEVEL, MASTER, the returns, BPM
+  and a modulator's TYPE / SYNC are spared; a destination depth is 0 half the time. CLR: the last roll undone.
+
+## Status (2026-11-22)
+- [x] Spike: engine fits. Worst case (all 8 tracks, every effect on, sends, mods) ~26-30% of the audio
+      budget on the emulator after moving hot loops to loops.ti.c (cl6x). Typical ~22%.
+- [x] Params, track/mod/mixer/project pages, track select, randomize (OK / F1+OK).
+- [x] Modulators: Wave (6 shapes, warp, fold, free/tempo/trig), Turing, EnvFollow; routing on the mod page.
+- [x] Scenes (STEP 1-12; F1+STEP stores). Verified store/recall on emulator.
+- [x] File browser, load sample, save/load project (/ENAGA/DATA/CEREMONY/*.CMY), AUTOSAVE.CMY on stop.
+      Host round-trip test of the format passes.
+- [x] Reworked onto Enaga's dev-feedback UI toolkit: <enaga/string.h>, ui::Line, Param::step + acceleration,
+      FileBrowser, Notice, meters, ParamPage columns (mixer) and tabs (project).
+- [x] Emulator: knob turns edit parameters; power-off writes AUTOSAVE.CMY and the next boot restores it.
+- [ ] Not yet verified: on a unit, modulation by ear, swing timing, pad input, long samples.
+- Later (user's scope decision): effect slots, recording, visualizer.
+
+## Update to Enaga 0.6.0+ (2026-12-08, Enaga a21a74c)
+- Rebuilt for ABI version 1 (0.5.0 builds are refused with APP ABI MISMATCH). Source needed no API changes:
+  no direct knob-push numbers, no brace-initialised enaga_sample/envelope structs.
+- Free from the rebuild: the prebuilt DSP library's faster in-place biquads (our filter cascade runs in place).
+- Sample loader allocates with `new (std::nothrow)` -> "NOT ENOUGH MEMORY" instead of stopping the app (plain new
+  now calls fatal). The old sample stays allocated while a new one loads, so two long ones can't both fit.
+- enaga-app.json (folder CEREMONY, kind instrument) and icon.txt: menu icon, `enaga build/install`, release_app.py.
+- Project page shows CPU load (audio_load_average / audio_load_max).
+- tests/test_project.cpp runs under host_test.py (include path fixed).
+- Emulator: loads and plays MELODY.WAV, 18% average / 21% max load; cache 0.73 L2 misses an audio frame (budget 2).
+- Not taken up (yet): wav::Loader (ours keeps int16 at the file rate and truncates over-long files instead of
+  failing), seq::StepClock (our swing/dotted-division rules differ), worker (project loads are small).
+- USB Out 1-8 (user, 2026-12-08: post-fader): track n on Out n after level and pan, times the transport fade; no
+  send returns, no master, no DC blocker (so the Outs sum to Main before the master stage). Only while a computer
+  records Multitrack (usb::outputs()). cer_stem in loops.ti.c (ii 3). tests/test_usb_outs.cpp patches the stand-in
+  host's usb_send/usb_outputs (its table is const; Enaga has no test hook for USB yet). Not yet tried on a unit.
+
+## Deviations from ceremony (deliberate)
+- Shared delay + reverb sends instead of per-track FX slots (enaga Reverb, decay 0.2-6 s).
+- DC blockers on the send buses and master (drone loops of arbitrary slices carry DC; the reverb integrated it).
+- Master clip uses enaga soft_clip (ceremony's x/(1+|x|) above 1 is discontinuous).
+- Perlin step resets only when the integer window position changes (ceremony reset on any >0.001 change,
+  so modulating X/Y pinned the pattern at step 0-1).
+- A pattern starting over (a new segment, a scene, a moved window) plays its first step first (user, 2026-12-09);
+  ceremony advanced before playing, so it began on the second.
+- Dotted divisions also fire on the bar start each bar.
+- Perlin noise is our own implementation: same character, different pattern per seed.
+- 32-sample de-click fade on retrigger.
+
+## Interface redesign (user, 2026-12-08) — in progress, prototype first
+Controls (CyDrums-like):
+- Lower row of eight pads (0,2,...,14): select track. F1 + lower pad: mute.
+- Upper row of seven pads (1,3,...,13), left to right: track screens PLAY, SLICE, PATTERN, FILTER, COLOUR, MIX, MOD.
+- F1 = chord key (a second, related function). F5 stays play/stop (user's choice). The other F keys are global
+  screens: F2 OVERVIEW, F3 PROJECT (files, tempo, swing), F4 SAMPLE, F6 FX, F7 MIXER, F8 SCENES.
+- Knobs A-D: a turn is one step (no acceleration); F1 + turn is coarse, about 1/20 of the range rounded to 1/2/5 x
+  10^n and snapped to multiples of it; a push sets the default (ParamPage). SELECT pages knob groups.
+- MOD: the MOD pad again (or LEFT/RIGHT) steps through modulators 1-4; the stage says SETUP or DEPTH n/m.
+- F1 + F4: take (take.cpp). Idle: arms (transport started from the top if stopped); the take starts at the next
+  bar. Armed: cancels (file removed). Recording: ends at the end of the bar. Transport stop ends it after a 10 ms
+  tail. Main mix only, 24-bit stereo 48 kHz, /SAMPLES/CEREMONY/TAKEnnn.WAV, save only (user: no auto-resample;
+  load it from SAMPLE). Header: REC blinking (armed), "REC n" (bar n), dim while ending; F4 red. Ring 256 KiB.
+  Engine keeps each block's ticks (block_ticks): the host hands each block's ticks out once.
+- STEP 1-16 scenes (F1 + STEP stores; project format version 2 stores the scene count). OK randomizes the track (F1 + OK all). SLICE stays randomize-only (user).
+Look: Mille Plateaux / raster-noton data graphics (hairline rulers, barcode waveforms, dense tiny numerals,
+trigger-driven row slips) with warmth (rounded cells, big soft numerals with a shadow, dithered glows, breathing
+badges) — derivative of neither. Layout: header 0-10 (track badge, screen name, bar position), stage 13-93,
+knob strip 96-127 (four cells: label, value, tick ruler, modulated-value pip).
+Review: prototype PLAY, PATTERN, OVERVIEW on the emulator (tools/shots.py), user signs off, then the rest.
+Prototype status (2026-12-08; then playhead pulse per bar, time scale under waveforms): new routing, pad/F-key LEDs, header + knob strip on every new screen (gfx.cpp:
+3x5 data font, rounded 7x11 numerals, dither, row slip), PLAY, PATTERN and OVERVIEW drawn. SLICE/FILTER/COLOUR/MIX
+and SAMPLE/FX use the new frame around a placeholder stage; MOD, MIXER, PROJECT still the old ParamPage views;
+SCENES a stub. Screenshots: `tools/shots.py` -> build/shots/sheet.png (pads via the debug port: press, then
+velocity 0 to let go). Seen: our perlin field has small symmetric "X" artefacts at lattice points (pre-existing).
+All screens redrawn (2026-12-08): SLICE (whole sample -> zoom -> segment; knobs = the global slicing rules),
+FILTER (live response of the two biquads, log axis), COLOUR (crush+drive transfer curve, sine through the rate
+reducer, tone tilt), MIX (stereo field, meter, send pipes), MOD (tabs 1-4, output trace, type line, targets with
+depth), PROJECT, SAMPLE (whole sample + all segments), FX (echo train, reverb tail with damping), MIXER (strips,
+knob group framed), SCENES (12 cells, each scene's eight segments as a fingerprint), file menu and browser under the
+header. Trigger slips limited to the first trigger of each bar (70 ms). Knob values all fit five characters
+(params.cpp formats and labels shortened). Not yet seen on a unit's OLED.
+2026-12-08, later: trigger slips are random (a trigger sets one off one time in six, at least 300 ms apart; 1-3
+bands anywhere in the stage, now and then a burst of 4-6; 40-120 ms; own Random so the music's isn't disturbed).
+Waveform views are normalised for display only (const drawing code; audio untouched), at most +30 dB, the gain
+shown as "+nDB" on detailed views; OVERVIEW lanes linear for contrast. 16 scenes (project format 2).
+No release yet: saved projects and seed patterns need no compatibility. Perlin noise reworked: gradients 22.5
+degrees off the axes (no straight seams) plus a turned half-weight detail layer (zero points no longer on the
+threshold); spread matched to the old field; tests/test_perlin.cpp.
+tests/test_usb_outs.cpp now uses Enaga's set_usb_outputs/usb_sent (merged in Enaga main 0b8f963).
+
+Performance (2026-12-08, tools/profile.py on the emulator; build/profile.txt). Audio interrupt, % of the 496,000-
+cycle block (unit ~1.33x): default project 18.8 %; stopped 18.3 % (tracks render while stopped); stress project
+(tests/test_stress_project.cpp: 8 drones at 2x, all stages and 32 modulators on) 23.1 %; + USB Multitrack 26.8 %;
++ take 27.8 % (unit ~37 %). Fixed (effects + Enaga) 24,400 cycles; each track ~11,300; stems +18,400; take +4,700.
+L2 misses 2.05 an audio frame worst case (budget 2): sample reads 0.44, reverb 0.42, crush table 0.23 (15 x 8193
+floats = 480 KiB, more than L2). Fixed: the waveform drawing re-read ~17,000 scattered samples a frame and did 64-bit
+divides (9.9 misses/frame, 14 % CPU in the main loop): columns now cached (level_cache_).
+Memory: ~2 MiB fixed heap; the sample up to 80 MiB (a longer file keeps its start: "LOADED 7:16 OF 8:11"). Old and
+new are held together while swapping; when the new one finds no room the old one is freed first (silence until the
+new one is in; log "NO ROOM: SAMPLE FREED") and the load retried; NOT ENOUGH MEMORY only if it still can't fit.
+Checked in the emulator 2026-12-09: 90 MiB WAV (cut to 80) then a 60 MiB one.
+Crusher (later the same day): tables now int16 (16 KiB a depth, 240 KiB in all): misses 0.23 -> 0.17, total 1.98,
+no CPU change. Computing the mu-law directly was tried and reverted: ii 33, +38,500 cycles a block (+7.8 %) to
+save ~0.3 misses a frame. Room to grow:
+neutral stages (drive 0, filter open) could be skipped, and stopped tracks could skip rendering.
+
+Reverb (2026-12-08): Enaga's Reverb replaced by Space (space.cpp, kernels cer_space_* in loops.ti.c). 8 float
+lines through a Hadamard, 2 input allpasses, at RATE 4-24 kHz (lines sized in steps: lower RATE = larger space,
+tail pitched down; DECAY kept in seconds). SIZE glides (no clicks). ERODE truncates the loop towards zero, 16 bits
+down to 3 (0 = clean): the tail coarsens and stops. HOLD blends interpolated / stepped output. FREEZE left to the
+performance page (user: and freeze the delay there too). FX page: DELAY / REVERB (SIZE DECAY TONE RATE) / GRAIN
+(ERODE HOLD + both returns). Cost (emulator, stress project, return 0 vs on): 5,200 cycles a block at 24 kHz,
+~3,900 at the default 11.7 kHz, against Enaga's reverb's 6,200 (its unit figure 18,500, mostly misses); ours misses
+~0.38 a frame (lines written in place, read 8 ways), so ~9,000 on a unit by estimate, not yet measured. How: steps
+placed up front per block (rate constant within it) and fed from running sums; settings recomputed only on change;
+lines read and mixed in one 8-wide kernel, written 4 lines a loop (8 at once would not pipeline: registers);
+allpass reads split from writes. Scalar per-step C++ was ~1,300 cycles a step, the first block version ~14,000 a block.
+int16 lines were tried: their truncation eroded clean tails (tests/test_space.cpp). Next (agreed order): the
+deteriorating delay, the performance page, the COLOUR insert slot, scratches and creep.
+
+Delay (2026-12-08): Enaga's StereoDelay replaced by Echo (echo.cpp, kernels cer_echo_* in loops.ti.c). int16 lines
+(64 Ki frames a side, 256 KiB: half Enaga's float delay), x 16384, rounded on write. TIME dial: left 10 note values
+(1/32 ... 1/4D, halved at slow tempos until they fit 62,000 frames), right 10-1000 ms; the panel shows a note
+value's ms. The first setting after init snaps (no glide from the default). Wear is in the loop, so it compounds:
+LOSS (hold 48 -> 4 kHz, 16 -> 5 bits towards zero, TONE up to 2 octaves darker), WOBBLE (wow 5 ms random drift,
+flutter 0.19 ms at 6.3 Hz; WOBBLE^2), SKIP (chunks of 16-48 blocks; p = 0.6 SKIP^1.5, half dropped, half
+stuttered: replays the chunk before; silent fades round jumps), SMEAR (2 allpasses a side, g = 0.75 SMEAR).
+FREEZE (Engine::delay_freeze, no UI yet: the performance page): input shut out, feedback 1, wear goes on: SKIP's
+holes and LOSS's darkening record back in until the loop is gone (test_echo). FX page: DELAY / WEAR / REVERB /
+GRAIN; the returns are on MIXER > OUTPUT only (user). Echoes drawn in dB, worn per repeat as the knobs wear them.
+Cost (emulator, stress, return on vs 0): 2,100 cycles a block without wear (Enaga's ~1,750), 4,700 with all four
+at 60. Misses a frame in all 2.00: at the budget (2), the delay 0.08 of it. WOBBLE 100 is seasick by design
+(~5 % pitch spread after ten repeats); the useful range is likely below 50.
+
+Performance pass from STRATA's lessons (2026-12-08; ~/workspace/STRATA docs/BUDGET.md). Emulator, cycles a block:
+default project 90,400 -> 64,400 (-29 %), stress 117,100 -> 96,100 (-18 %), misses 2.00 -> 1.80 a frame. Every
+change is bit-exact (tests/test_kernels.cpp holds each new loop to a verbatim copy of the old, or to Enaga's):
+- players: runs where the position cannot wrap leave the wrap selects out of the loop (ii 16 -> 7 stereo, 6 mono);
+- overdrive, its tone tilt and the +-1 clamp: one loop for both sides (cer_drive_stereo); TONE 50 skips the tilt
+  (it is the identity; its lowpass restarts from the last sample when TONE moves off 50); DRIVE 0 its own loop
+  (x d + offset and the cubic are exact no-ops there): ii 14 a frame against 20 before;
+- the filter: our own stereo cascade (cer_biquad2_stereo), the same expression order as enaga_biquad_step, both
+  sides' recurrences overlapping: ii 10 a frame against ~20 (Enaga's, a side at a time);
+- control rate: modulator RATE's exp2 and the envelope followers' exp only on a change; modulatable() inline; no
+  modulo each block.
+Not bypassable (sound): DRIVE 0 (the asymmetric tanh is ceremony's always-on colour, as in the Rust original) and
+the open filter (15 kHz, as the original). Found on the way: a rate past a tiny segment's length (up to 4 frames
+a frame through a 3-frame segment) read before the segment's start, in the old loop as well; the read index is
+clamped at 0 now (the sanitizer build checks it). Checked and not a problem here: STRATA's set-aliasing finding
+(its HALL's 8 lines 64 KiB apart, ~40 points on the unit): our emulator models L1D/L2 sets and shows no such
+cluster. Left: cer_reduce (ii 16, its smoothing recurrence; only exact as it is), the stopped transport still
+rendering every track (gate 0: ~60,000 cycles that are multiplied by 0, a design question: playheads move on).
+Cache (2026-12-08, same day): the reverb's 8 lines now start 96 floats (3 L2 lines) apart beyond their size, the
+delay's right line 192 values past the left's end, so heads at the same index don't share a set: misses a frame
+(audio only, no USB/take/screen) stress 1.26 -> 1.20, default 0.71 -> 0.69. Bit-exact (addresses only), +4 KiB.
+Where they are (stress): sample reads 0.43 (streaming from DDR, one miss per 128 B read: inherent without EDMA
+prefetch), reverb 0.32, Enaga's audio_isr 0.13, crush tables 0.07, delay 0.07. Unit costs (Enaga sessions 17-24):
+DDR load 153 cycles, store miss 161, dirty write-back +58, L1D miss hitting L2 8-18, so L2 misses cost ~13,000
+cycles a block in stress (2.7 %), ~7,500 default (1.5 %); the rest of the unit's ~1.33x is L1D-L2 traffic.
+
+BENCH (2026-12-08, after STRATA's core/bench.hpp): PROJECT (F3), OK, VALUE to BENCH, OK. Plays three cases
+(bench.cpp: DEFLT, FX, STRES; STRES is also tests/test_stress_project.cpp's STRESS.CMY) against a 6 s sample it
+makes itself (the same on the unit and in the emulator, whatever is on the card), 120 BPM, one bar not measured then
+8 measured, every block's enaga::audio_load into a histogram: peak, mean, p99 a case into <data>/BENCH.TXT (and
+the log). About a minute; CLR stops it (cases not done: SKIPPED). The user's project and sample are kept in RAM and
+put back after; the transport is left stopped; refused while a take records, a sample loads or the clock is
+external. Memory while it runs: 1.1 MiB sample (freed after) + two Projects + the meter (kept). Emulator column:
+tools/bench.py (writes build/BENCH-EMULATOR.TXT; with the unit's BENCH.TXT as argument, prints unit/emulator per
+case). Emulator now: DEFLT 13.1 % mean, FX 14.0 %, STRES 19.3 % (peaks 13.4 / 14.4 / 20.4). Waiting for the unit.
+
+Docs and project settings (2026-12-09): README.md and docs/MANUAL.md (the controls as they are now; the "Controls" list
+near the top of this file is the first version's). Pictures: `tools/shots.py docs/screens`; retake them when a screen
+changes. Settings: PROJECT, SELECT right: GLITCH, FLASH, AUTOPLAY (params.hpp, the last of GlobalParam), so they save
+with the project like any global and scenes leave them alone; F1 + CLR spares them. Checked in the emulator: a scene
+recall tears 436 pixels with GLITCH on, 0 off; pads hold still with FLASH off; AUTOPLAY off survives a power cycle and
+comes up stopped.
+
+Scene quantize (user, 2026-12-09): PROJECT settings, SCENES OFF / STEP (1/16) / BEAT / BAR, default OFF. The engine
+makes the change (Engine::cue, take_cue), at the start of the block its tick falls in (up to 1.3 ms early) and before
+triggers, so the downbeat is the new scene's; from the main loop it would come late and the old scene would play it.
+The main side copies and clamps the scene first and makes the noise grids its SCALEs need (regenerate_grid waits
+meanwhile); the old scene's swung trigger still to come is dropped. Same STEP again calls it off, another replaces it,
+the transport stopping lets it in after the 5 ms fade, a new sample or BENCH drops it. tests/test_scenes.cpp.
+
+Play from the top (user, 2026-12-09): a block with tick 0 in it (F5, F1 + F5, autoplay, a take, MIDI start; not MIDI
+continue) starts every track over, muted ones too: pattern, playhead, crusher and tone state, pending swing,
+modulator phases (Modulators::restart; a Turing loop keeps what it has become, DRIFT its points). The delay and
+reverb are left to ring. Before, tracks went on from wherever rendering while stopped had taken them.
+
+Playhead as a long exposure (user, 2026-12-09: it strobed, seen in the wasm Enaga): the screen draws every 50 ms, so a
+line at the playhead jumps about on a loop shorter than about 200 ms. The engine logs where each track starts each
+block (trail_, the last 128 blocks); Engine::trail makes that a light per column, held 25 ms and faded over 150, and
+draw_barcode adds it to the waveform's bars (not the background: that pulsed a bigger area than the line). The line
+itself fades out as a frame covers 10-40% of the segment (playhead_focus). OVERVIEW's trigger frames fade over 240 ms
+from mid-grey. tests/test_trail.cpp.

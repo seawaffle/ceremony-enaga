@@ -1,0 +1,96 @@
+/* The engine's inner loops, in loops.ti.c: plain C without branches so TI's cl6x can software-pipeline them
+ * (GCC builds them when cl6x is not installed). Buffers are a block of mono float unless stated. */
+#ifndef CEREMONY_LOOPS_H
+#define CEREMONY_LOOPS_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Reads `n` frames of 16-bit sample data from a segment of `len` frames (stereo: interleaved pairs), linear
+ * interpolation, scaled to +-1, from *index stepping by rate, wrapping inside the segment. *index is left after
+ * the last frame. */
+void cer_play_stereo(const int16_t *base, uint32_t len, float *index, float rate, float *l, float *r, int n);
+void cer_play_mono(const int16_t *base, uint32_t len, float *index, float rate, float *l, float *r, int n);
+
+/* ceremony's sample-rate reducer on both channels; state[0..4] = counter, held l, held r, smoothed l, r. */
+void cer_reduce(float *l, float *r, int n, float hold, float jitter, float k, float *state);
+
+/* The crusher from a table of `size` + 1 values over -1..1 (in place); also clamps to +-1. */
+// ceremony's crusher through its table for the bit depth: `size` + 1 int16 values over -1..1 (x 1/32767). int16,
+// not float: the table is read at random each sample, and 16 KiB leaves half of L1D for the rest. (Computing the
+// mu-law directly instead cost 33 cycles a sample, far more than the misses it saved: tools/profile.py.)
+void cer_crush(float *b, int n, const int16_t *table, int size);
+
+// ceremony's overdrive on both sides in one loop, in place: the clamp to +-1 (a no-op after the crusher), the
+// waveshaper (drive a, gain d = 1 + 9a), then (tilt != 0) its tone tilt around 800 Hz, lp[2] the lowpass states.
+// tests/test_kernels.cpp holds it to the three separate loops it replaced.
+void cer_drive_stereo(float *l, float *r, int n, float a, float d, float makeup, int tilt, float c, float lo, float hi,
+                      float *lp);
+// Two biquads in series (direct form I, as enaga_biquad_step) on both sides in one loop, in place. state: 16
+// floats, x1 x2 y1 y2 for the left's first and second stage, then the right's; k1, k2: b0 b1 b2 a1 a2 each.
+void cer_biquad2_stereo(float *l, float *r, int n, const float *k1, const float *k2, float *state);
+
+/* Adds l * gain_l and r * gain_r (gains ramping by the steps each frame, from *gl, *gr, left at their final
+ * values) into the mix and, scaled by the sends, the delay and reverb buses. Returns the sum of squares of the
+ * output; *peak gets its largest magnitude. */
+float cer_mix(const float *l, const float *r, int n, float *gl, float *gr, float step_l, float step_r, float send_d,
+              float send_r, float *mix_l, float *mix_r, float *del_l, float *del_r, float *rev_l, float *rev_r,
+              float *peak);
+
+/* The track as cer_mix adds it (the same gains and steps, from gl, gr), times the transport fade gate[i], into
+ * `stereo` as interleaved L R pairs: a track's post-fader signal for a USB output. */
+void cer_stem(const float *l, const float *r, int n, float gl, float gr, float step_l, float step_r,
+              const float *gate, float *stereo);
+
+/* A DC blocker (one-pole high-pass near 38 Hz), in place; state[0..1] = last input, last output. */
+void cer_dc_block(float *b, int n, float *state);
+
+// The reverb's kernels (space.cpp), a block of steps at a time: every line and diffuser is longer than a block's
+// steps, so what a block reads was written before it. `mask` is a power-of-two buffer's size - 1.
+// One allpass in place over x[0..n): v = x + g * d, x = d - g * v, v written (d read `back` steps before).
+void cer_space_allpass(float *buf, uint32_t mask, uint32_t at, uint32_t back, float g, float *x, int n);
+// The reverb's input side for a block: frame i has done step[i] = floor(phase0 + (i + 1) inc) steps, phase[i] past
+// the last; pre_l / pre_r are the input's running sums (pre[i] = in[0] + ... + in[i]; pass pre1 + 1).
+void cer_space_in(const float *in_l, const float *in_r, int n, float phase0, float inc, int *step, float *phase,
+                  float *pre_l, float *pre_r);
+// The delay's (echo.cpp) kernels. Reads both lines (int16, x 16384; the right `size` values after the left's start) at
+// d0 + dstep (i + 1) frames behind `at` + i, interpolated, times g0 + gstep (i + 1), into rl / rr, and adds mix x
+// that to out_l / out_r.
+void cer_echo_read(const int16_t *lines, int size, uint32_t mask, uint32_t at, float d0, float dstep, float g0,
+                   float gstep, float mix, float *rl, float *rr, float *out_l, float *out_r, int n);
+// A one-pole lowpass on both sides in place (state[2]).
+void cer_echo_tone(float *l, float *r, int n, float coeff, float *state);
+// LOSS on both sides in place: held at `inc` steps a frame (phase carried; returned), truncated towards zero to
+// `levels` a unit. held[2]: the values held.
+float cer_echo_hold(float *l, float *r, int n, float inc, float phase, float *held, float levels);
+// Writes the input x in_gain + the loop x feedback (ping_pong: the input's mid into the left, the loop crossed)
+// into the lines from `at`, clamped to +-2 and rounded.
+void cer_echo_write(int16_t *line_l, int16_t *line_r, uint32_t mask, uint32_t at, const float *in_l, const float *in_r,
+                    const float *loop_l, const float *loop_r, float feedback, float in_gain, int ping_pong, int n);
+// Each output frame between two steps: ext[step[i]] and ext[step[i] + 1], held (hold 1) or interpolated by phase.
+void cer_space_out(const float *ext_l, const float *ext_r, const int *step, const float *phase, float hold, float gain,
+                   float *out_l, float *out_r, int n);
+// Where each of the block's steps falls and its input: end[s] the frame step s is taken on (from step[], which
+// rises by at most 1 a frame); out = the input's sum over (end[s - 1], end[s]] (pre1: running sums with pre1[0] = 0,
+// pre1[i + 1] after frame i) x 0.25 / its frame count. Returns the steps. Step 0's sum leaves out what the last block
+// left over: the caller adds it.
+int cer_space_steps(const float *pre1_l, const float *pre1_r, const int *step, int n, int *end, float *out_l,
+                    float *out_r);
+// Reads the eight lines (each `size` floats from `lines`) at back[i] + frac[i] steps behind `at` for n steps, the
+// left and right taps (even lines, odd lines) into tap_l / tap_r, and the lines through an 8-point Hadamard
+// (unscaled) into h (8 rows of `stride`).
+void cer_space_mix(const float *lines, int size, uint32_t mask, uint32_t at, const uint32_t *back, const float *frac,
+                   float *h, int stride, float *tap_l, float *tap_r, int n);
+// Writes h[i] x gain[i] + the input (even lines left, odd right) through each line's one-pole lowpass (state[i],
+// coeff) into the eight lines from `at`; erode_levels > 0 truncates to that many levels a unit, towards zero.
+void cer_space_write(float *lines, int size, uint32_t mask, uint32_t at, const float *h, int stride, const float *gain,
+                     const float *in_l, const float *in_r, float *state, float coeff, float erode_levels, int n);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

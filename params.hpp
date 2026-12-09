@@ -1,0 +1,78 @@
+// Parameters: their ranges, defaults and how they are shown, as enaga::ui::Param tables. Every value is an int
+// (stored as int16_t in the shared state); the engine maps them to DSP values (params.cpp).
+#pragma once
+
+#include <stdint.h>
+
+#include <enaga/ui.hpp>
+
+namespace ceremony {
+
+// ---- per track ----
+enum TrackParam {
+    kMode, kDivision, kSpeed, kLevel,                // PLAY
+    kPerlinX, kPerlinY, kThreshold, kScale,          // SEQ
+    kFilterType, kCutoff, kResonance, kPan,          // FILTER
+    kDecimate, kBits, kDrive, kTone,                 // COLOUR
+    kDelaySend, kReverbSend,                         // SENDS
+    kTrackParamCount
+};
+extern const enaga::ui::Param kTrackParams[kTrackParamCount];
+extern const char *const kTrackGroupNames[];
+
+enum FilterType { kLowPass, kHighPass, kBandPass };
+constexpr int kDivisionCount = 9;
+// Divisions in display order: 1/1 1/2 1/4 1/4D 1/8 1/8D 1/8T 1/16 1/16T, as clock ticks (96 to the quarter).
+extern const int kDivisionTicks[kDivisionCount];
+bool division_swings(int division);
+
+// Modulation targets are the continuous track parameters; this says which are (and gives their order).
+inline bool modulatable(int p) { return p != kMode && p != kDivision && p != kFilterType && p != kScale; }
+
+// ---- modulators: 4 per track ----
+constexpr int kMods = 4;
+enum ModParam {
+    kModType, kModShape, kModSync, kModRate, kModDiv, kModFold, kModWarp, kModRange,
+    kModProb, kModSmooth, kModLength, kModScale, kModSource, kModSeed,
+    kModParamCount
+};
+enum ModType { kWave, kTuring, kEnvFollow };
+enum ModShape { kSine, kTriangle, kSaw, kSquare, kExpDecay, kDrift };
+enum ModSync { kSyncFree, kSyncTempo, kSyncTrigger };
+extern const enaga::ui::Param kModParams[kModParamCount];
+extern const float kModDivQuarters[8];
+float mod_rate_hz(int value);          // kModRate's value (0-198) to Hz, 0.01-19.7
+
+// ---- project ----
+enum GlobalParam {
+    kBpm, kSwing, kMaster, kSegMode,
+    kSegMin, kSegMax, kDelayReturn, kReverbReturn,
+    kDelayTime, kDelayFeedback, kDelayTone, kDelayPingPong, kDelayLoss, kDelayWobble, kDelaySkip, kDelaySmear,
+    kReverbSize, kReverbDecay, kReverbTone, kReverbRate, kReverbErode, kReverbHold,
+    kGlitch, kFlash, kAutoplay, kSceneQuantize,      // the project's settings (PROJECT, the second group)
+    kGlobalParamCount
+};
+// kSceneQuantize: what a scene recall waits for while the transport runs (0 nothing), and that in clock ticks.
+extern const char *const kQuantizeNames[4];   // "OFF", "STEP", "BEAT", "BAR"
+extern const int kQuantizeTicks[4];           // a STEP is a 1/16
+extern const enaga::ui::Param kGlobalParams[kGlobalParamCount];
+void fmt_decay(int value, char *out);         // "2.4S"
+void fmt_space_rate(int value, char *out);    // "16K"
+float reverb_decay_s(int value);       // REVERB DECAY (0-100) to seconds, 0.2-12
+float reverb_rate_hz(int value);       // REVERB RATE (0-100) to Hz, 4,000-24,000
+// DELAY TIME: the left of the dial note values (kDelaySynced of them, 1/32 to 1/4D), the right 10-1000 ms.
+constexpr int kDelaySynced = 10;
+void fmt_delay_time(int value, char *out);    // "1/8D", "250MS"
+void fmt_delay_ms(int ms, char *out);         // "375MS", "1.2S"
+float delay_time_s(int value, float bpm);     // seconds (synced ones not yet fitted to the line: Echo::fit)
+extern const int kSegRelativeDivisors[5];     // 1/256 .. 1/16 of the sample
+extern const int kSegAbsoluteMs[8];
+
+// ---- value mappings ----
+float cutoff_hz(float value);          // 0-200 -> 50-15000 Hz, exponential
+float decimate_hz(float value);        // 0-200 -> 100-48000 Hz, exponential
+
+extern int g_segment_mode;                   // 0 relative, 1 absolute: how SEG MIN / MAX are shown
+void format_depth(int value, char *out);     // "+50%"
+
+}  // namespace ceremony

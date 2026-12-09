@@ -1,0 +1,165 @@
+// ceremony's sound engine, run in the audio callback: eight tracks playing segments of one sample, each through
+// sample-rate reduction, bit crushing, overdrive and a filter, panned into the mix and sent to a shared delay and
+// reverb.
+//
+// The main context talks to it through parameter values (TrackShared, `global`: one int16_t write each, read at
+// the start of every block) and a few single words with serial numbers for the things that must change together.
+#pragma once
+
+#include <enaga/clock.hpp>
+
+#include <enaga/abi.h>
+#include <enaga/dsp.hpp>
+
+#include "modulation.hpp"
+#include "params.hpp"
+#include "perlin.hpp"
+#include "sample.hpp"
+#include "echo.hpp"
+#include "space.hpp"
+
+namespace ceremony {
+
+constexpr int kTracks = 8;
+struct TrackSnapshot;   // project.hpp
+
+// One track's state shared with the main context.
+struct TrackShared {
+    // Written by the main context.
+    volatile int16_t values[kTrackParamCount] = {};
+    volatile int16_t mods[kMods][kModParamCount] = {};
+    volatile int8_t route[kTrackParamCount] = {};    // modulator 0-3 driving the parameter, or -1
+    volatile int8_t depth[kTrackParamCount] = {};    // -100 to 100 %
+    // The segment, in frames of the sample: write start and end, then bump `segment_serial`.
+    volatile uint32_t segment_start = 0, segment_end = 0, segment_serial = 0;
+    // The grid in use: write `grid`, then bump `grid_serial`; the old grid is free once `grid_seen` matches.
+    PerlinGrid *volatile grid = nullptr;
+    volatile uint32_t grid_serial = 0;
+    volatile uint32_t reset_serial = 0;             // bump to reset DSP and playback (scene recall)
+    volatile bool mute = false, solo = false;
+
+    // Written by the audio context, for display and the handshakes above.
+    volatile uint32_t grid_seen = 0;
+    volatile uint32_t playhead = 0;          // frame of the sample
+    volatile int step = 0;                   // perlin step 0-15
+    volatile uint32_t triggers = 0;          // counts triggers, for flashing the pad
+    volatile bool sounding = false;
+    volatile float rate = 0;                 // frames of the sample per output frame, signed
+    volatile float peak = 0;                 // the block's peak, after level and pan
+    volatile float mod_out[kMods] = {};      // each modulator's output
+    volatile int16_t effective[kTrackParamCount] = {};   // each parameter after modulation
+};
+
+class Engine {
+public:
+    void init();
+
+    // ---- main context ----
+    TrackShared track[kTracks];
+    volatile int16_t global[kGlobalParamCount] = {};
+    volatile bool delay_freeze = false;   // the delay's FREEZE (the performance page, to come)
+    volatile bool playing = false;           // the transport gate
+    // The sample: set it (or null), then wait for sample_released() before freeing the one it replaces.
+    void set_sample(const Sample *sample) { sample_ = sample; sample_serial_ = sample_serial_ + 1; }
+    bool sample_released() const { return sample_seen_ == sample_serial_; }
+
+    // Track t's values, modulators, mute and solo from a snapshot (clamped), all but its segment. Either context.
+    void load_track(int t, const TrackSnapshot &s);
+    // A scene waiting for its moment: `tracks` (kTracks, clamped) replace the tracks at the next clock tick that is a
+    // multiple of `every`, before anything triggers on it, or once the transport has stopped. The audio context does
+    // it, as the main one would be late: the old scene would play the first step. `grids`: a track's noise grid to
+    // go with it, where its SCALE differs (null: keep). Both must stay as they are until cues_taken() goes up, or
+    // uncue(), after which it can no longer happen.
+    void cue(const TrackSnapshot *tracks, PerlinGrid *const *grids, uint32_t every) {
+        cue_grids_ = grids;
+        cue_every_ = every;
+        __atomic_signal_fence(__ATOMIC_SEQ_CST);   // what the pointer leads to is written before it
+        cue_ = tracks;
+    }
+    void uncue() { cue_ = nullptr; }
+    uint32_t cues_taken() const { return cues_taken_; }
+
+    // Track t's playhead as a long exposure, for the screen: 20 frames a second can't follow a loop of 10 ms, and
+    // showing where it is at each one makes it jump about. Each of `w` columns across the segment [start, end) gets
+    // 0-1: 1 where it is playing, fading over about 150 ms once it has gone by. A loop shorter than that is a glow.
+    void trail(int t, uint32_t start, uint32_t end, int w, float *out) const;
+    // How much of its segment track t plays in one of the screen's frames (50 ms): 1 or more, all of it.
+    float sweep(int t, uint32_t start, uint32_t end) const;
+
+    // ---- audio context ----
+    void render(const float *in, float *out, uint32_t frames);
+    // The last block's clock ticks and whether the clock ran, for what follows the mix in the same block (a
+    // take): ticks() hands each block's out once.
+    enaga::clock::Tick block_ticks[32];
+    uint32_t block_tick_count = 0;
+    bool block_running = false;
+
+    volatile float master_peak[2] = {};
+
+private:
+    static constexpr uint32_t kTrailBlocks = 128, kTrailRead = 112;   // what is read stays clear of what is written
+    static constexpr uint32_t kSilent = ~0u;
+    volatile uint32_t trail_[kTrailBlocks][kTracks];   // where each track began to play in each of the last blocks
+    volatile uint32_t trail_count_ = 0;                // blocks written
+
+    struct Settings {                        // one track's values for a block, after modulation
+        bool sequence;
+        int division;
+        float rate;                          // frames of the sample per output frame, signed
+        int wx, wy;
+        float threshold;
+        float cutoff, resonance;
+        int filter;
+        float drive, tone;
+        int bits;
+        float decimate;                      // Hz, >= 48000 off
+        float level, pan, send_d, send_r;
+    };
+    struct Track {
+        float index = 0;                     // playback position in the segment, frames
+        uint32_t start = 0, end = 0, serial = ~0u, reset_serial = 0;
+        bool idle = true;                    // sequence mode: waiting for a trigger
+        int mode = -1;
+        int step = -1;                       // the pattern's step last played, 0-15; -1: starting over
+        int wx = -1, wy = -1;
+        int32_t pending = -1;                // frames until a swung trigger, -1 none
+        int fade = 0;                        // frames of de-click fade-in left
+        // DSP state
+        float srr[5] = {};                   // the sample-rate reducer's state (loops.h)
+        float tilt[2] = {};   // the tone tilt's lowpass, L and R
+        float filter_state[16] = {};   // cer_biquad2_stereo: both stages, both sides (never reset, as before)
+        enaga::dsp::BiquadCoefficients c1, c2;
+        int filter_type = -1;
+        float cutoff = -1, resonance = -1;
+        float gain_l = 0, gain_r = 0;        // the ramped pan gains
+        float level = 0, pan = 0;            // the smoothed level and pan
+        bool snap = true;                    // jump the smoothers (first block, scene recall)
+        Modulators mods;
+    };
+
+    void settings_for(int t, Settings &s, const float *mod);
+    void play(Track &tr, const Settings &s, float *l, float *r, int from, int to);
+    void fire(int t, Track &tr, const Settings &s);
+    void reset_dsp(Track &tr);
+    void take_cue();
+    void colour(Track &tr, const Settings &s, float *l, float *r, int n);
+
+    const Sample *volatile sample_ = nullptr;
+    volatile uint32_t sample_serial_ = 0, sample_seen_ = 0;
+
+    const TrackSnapshot *volatile cue_ = nullptr;
+    PerlinGrid *const *volatile cue_grids_ = nullptr;
+    volatile uint32_t cue_every_ = 1, cues_taken_ = 0;
+
+    static constexpr int kCrushSize = 8192;
+    int16_t *crush_tables_ = nullptr;         // 15 tables of kCrushSize + 1 (16 KiB each), x 1/32767
+    Track tracks_[kTracks];
+    float rms_[kTracks] = {};
+    float gate_ = 0;                         // transport fade, 0-1
+    float dc_[6][2] = {};                    // DC blockers: the delay and reverb sends, the master
+
+    Echo delay_;
+    Space reverb_;
+};
+
+}  // namespace ceremony

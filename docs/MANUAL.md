@@ -1,0 +1,384 @@
+# ceremony: the manual
+
+- [The idea](#the-idea)
+- [Controls](#controls)
+- [Loading a sample](#loading-a-sample)
+- [Rolling the dice](#rolling-the-dice)
+- [The track screens](#the-track-screens): [PLAY](#play), [SLICE](#slice), [PATTERN](#pattern), [FILTER](#filter),
+  [COLOUR](#colour), [MIX](#mix), [MOD](#mod)
+- [The global screens](#the-global-screens): [OVERVIEW](#overview), [PROJECT](#project), [SAMPLE](#sample),
+  [FX](#fx), [MIXER](#mixer), [SCENES](#scenes)
+- [Project settings](#project-settings)
+- [Recording a take](#recording-a-take)
+- [Tracks over USB](#tracks-over-usb)
+- [Files on the card](#files-on-the-card)
+- [BENCH](#bench)
+- [If something seems wrong](#if-something-seems-wrong)
+
+Controls go by Enaga's names, which are the same on every device: **F1-F8** are the block of eight function keys, two
+rows of four, in reading order.
+
+## The idea
+
+There is one sample. Each of the eight tracks plays a **segment** of it, usually a short one, chosen at random. A track
+is either a **drone**, looping its segment without end, or a **sequence**, playing it once each time a step of its
+pattern fires. Patterns aren't programmed: each is a small window onto a field of perlin noise, and you move the window.
+
+Play always starts from the top: every pattern at its first step, every drone at the start of its segment, every
+modulator at the start of its wave or loop.
+
+The rest is for shaping what chance hands you: crush it, filter it, modulate it, send it into a delay that falls apart,
+store it as a scene, and roll again.
+
+## Controls
+
+| Control | Does | With F1 held |
+|---|---|---|
+| Lower row of pads, 1-8 | Selects a track | Mutes it |
+| Upper row of pads, 1-7 | PLAY, SLICE, PATTERN, FILTER, COLOUR, MIX, MOD | |
+| F2 | OVERVIEW | |
+| F3 | PROJECT | |
+| F4 | SAMPLE | Records a [take](#recording-a-take) |
+| F5 | Play, with every track [from the top](#the-idea) / stop | Starts again from the top |
+| F6 | FX | |
+| F7 | MIXER | |
+| F8 | SCENES | |
+| STEP 1-16 | Recalls a scene | Stores it |
+| Knobs A-D | The four parameters along the bottom of the screen | Turns in coarse steps |
+| Push a knob | Returns it to its default | |
+| SELECT left / right | The next four parameters, where a screen has more | |
+| VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator) | |
+| OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
+| CLR | Undoes the last knob roll | Rolls the four knobs on screen |
+
+On [MIXER](#mixer) the lower pads mute, and solo with F1.
+
+The small squares beside some screens' names show which group of four knobs you are on. The four dots at the top right
+are the beats of the bar.
+
+**Lights.** A track's pad is blue for a drone, green for a sequence (flashing as it triggers), red when it is silent,
+and cyan when soloed; the selected track's is brighter. STEP keys are lit where a scene is stored, brightest for the last
+one stored or recalled.
+
+## Loading a sample
+
+<img src="screens/browser.png" width="256" align="right" alt="The file browser in /SAMPLES">
+
+On **SAMPLE** (F4) press **OK**, choose a WAV and press **OK**. Every track gets a new random segment, mode and
+division.
+
+- A new sample **clears all sixteen scenes**, since they describe segments of the old one. ceremony asks first. Save
+  the project if you want to come back to it.
+- WAVs can be mono or stereo, at any bit depth a WAV usually has.
+- Long files keep their start: up to about 7 minutes of 48 kHz stereo, or 14 of mono. The screen then says how much was
+  kept, as in `LOADED 7:16 OF 8:11`.
+- The old sample plays on while the new one loads. If both don't fit in memory, the old one is let go first and there is
+  silence until the new one is in.
+
+<br clear="right">
+
+## Rolling the dice
+
+| Press | Re-rolls |
+|---|---|
+| OK | The selected track: a new segment, drone or sequence, and division |
+| F1 + OK | The same, for all eight tracks |
+| F1 + CLR | The four knobs on screen, each to anywhere in its range |
+| CLR | Puts back what the last F1 + CLR changed (one step back) |
+
+F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, and the
+project's settings. On a modulator's depths, each comes up 0 half the time.
+
+OK can't be undone. Store a scene first if you might want the track back.
+
+## The track screens
+
+The badge at the top left is the selected track; it brightens with the track's level. Where a modulator is moving a
+parameter, a small mark under the knob's ruler shows where it is now.
+
+### PLAY
+
+<img src="screens/play.png" width="256" align="right" alt="PLAY">
+
+The segment, with its playhead. On a loop too short to follow, the playhead becomes a steady glow over the segment.
+
+- **MODE**: DRONE loops the segment. SEQ plays it once per trigger.
+- **DIV**: how often the pattern steps, from 1/1 to 1/16T. A `D` is dotted, a `T` a triplet.
+- **SPEED**: -2.00 to 2.00. Negative plays backwards; 0 stands still.
+- **LEVEL**
+
+<br clear="right">
+
+### SLICE
+
+<img src="screens/slice.png" width="256" align="right" alt="SLICE">
+
+Where the segment is in the sample, above, and the segment itself, below. **OK** picks a new one. The knobs are the
+rules for every random segment, on every track:
+
+- **SLICES**: REL measures segments as a fraction of the sample; ABS measures them in time.
+- **MIN**, **MAX**: the shortest and longest a segment can be. 1/256 to 1/16 of the sample, or 10 ms to 2 s.
+
+Changing the rules doesn't move the segments you have, only the next ones.
+
+<br clear="right">
+
+### PATTERN
+
+<img src="screens/pattern.png" width="256" align="right" alt="PATTERN">
+
+On the left the noise field, with this track's window on it. On the right, the window's 4 x 4 cells: the sixteen steps,
+left to right and top to bottom. A step fires where the noise is above the threshold.
+
+- **X**, **Y**: move the window. Small moves change the pattern a little; big ones change it completely.
+- **THRESH**: lower for more triggers, higher for fewer.
+- **SCALE**: how quickly the noise changes from cell to cell. Low gives runs of steps; high gives scatter.
+
+Each track has a field of its own. A pattern is only heard in SEQ mode.
+
+<br clear="right">
+
+### FILTER
+
+<img src="screens/filter.png" width="256" align="right" alt="FILTER">
+
+The filter's response as it is now, modulation included.
+
+- **TYPE**: LP, HP or BP (low, high or band-pass), 24 dB an octave.
+- **CUTOFF**: 50 Hz to 15 kHz.
+- **RESO**: resonance.
+
+<br clear="right">
+
+### COLOUR
+
+<img src="screens/colour.png" width="256" align="right" alt="COLOUR">
+
+The large curve is what goes in against what comes out. The small ones are a sine through the rate reduction, and the
+tone's tilt.
+
+- **RATE**: sample-rate reduction, down to 100 Hz. OFF at the top.
+- **BITS**: bit crushing, down to 1. OFF at the top.
+- **DRIVE**: overdrive. Even at 0 there is a slight, uneven saturation: that is ceremony's own sound.
+- **TONE**: darker below 50 %, brighter above.
+
+<br clear="right">
+
+### MIX
+
+<img src="screens/mix.png" width="256" align="right" alt="MIX">
+
+The track in the stereo field, its meter, and how much it sends to the effects.
+
+- **LEVEL**, **PAN**
+- **DELAY**, **REVERB**: the sends. They follow the level and pan.
+
+<br clear="right">
+
+### MOD
+
+<img src="screens/mod.png" width="256" align="right" alt="MOD">
+
+Each track has four modulators. Press the MOD pad again, or LEFT / RIGHT, to go through them. SELECT moves from the
+modulator's setup to its depths.
+
+**Setup.** TYPE decides which of the other knobs there are:
+
+| TYPE | Is | Its knobs |
+|---|---|---|
+| WAVE | An LFO | SHAPE (sine, triangle, saw, square, EXP, a decay, and DRIFT, a smooth random), SYNC, RATE or DIV, FOLD (folds the wave back on itself), WARP (leans it early or late), RANGE |
+| TURING | A looping random sequence | SYNC, RATE or DIV, PROB (the chance that each step is replaced: 0 % repeats exactly, 100 % never repeats), SMOOTH, LENGTH (2-16 steps), SCALE (snaps the steps to a scale), RANGE |
+| ENV | The loudness of a track | SOURCE (which track) |
+
+- **SYNC**: FREE runs at RATE, in Hz. TEMPO follows the BPM, at DIV. TRIG waits for the track's triggers: a WAVE plays
+  once for each, a TURING steps once.
+- **RANGE**: BI swings either side of the knob's setting; UNI only to one side.
+
+**Depths**, from -100 to +100 %: one for each parameter that can be modulated. That is everything on the track except
+MODE, DIV, the filter's TYPE and the pattern's SCALE. One modulator can move many parameters, but each parameter
+follows only one modulator: giving it a depth here takes it from any other.
+
+<br clear="right">
+
+## The global screens
+
+### OVERVIEW
+
+<img src="screens/overview.png" width="256" align="right" alt="OVERVIEW">
+
+All eight tracks: each one's segment and playhead, a wave for a drone or the division for a sequence, and its level.
+
+- **BPM**: 20 to 300.
+- **SWING**: 50 % is straight. It moves the offbeats of 1/2, 1/4, 1/8 and 1/16.
+- **MASTER**
+
+If Enaga's clock source is MIDI or SYNC IN, the tempo and the transport follow that instead.
+
+<br clear="right">
+
+### PROJECT
+
+<img src="screens/project.png" width="256" align="right" alt="PROJECT">
+
+The project's name and sample, its tempo and swing, and the audio load: the bar is the average, the mark the highest so
+far. The first four knobs are OVERVIEW's; SELECT brings up the [project's settings](#project-settings).
+
+**OK** opens the file menu:
+
+- **LOAD SAMPLE**: as from SAMPLE.
+- **LOAD PROJECT**: loads the project and the sample it names. It doesn't ask before replacing what you have.
+- **SAVE PROJECT**: saves under the project's name, or asks for one.
+- **SAVE PROJECT AS**: asks for a name of up to 8 characters. LEFT / RIGHT move, VALUE changes the character, OK saves.
+- **BENCH**: [a speed test](#bench).
+
+<br clear="right">
+
+### SAMPLE
+
+<img src="screens/sample.png" width="256" align="right" alt="SAMPLE">
+
+The whole sample, with every track's segment under it. **OK** loads another. The knobs are SLICE's rules.
+
+<br clear="right">
+
+### FX
+
+One delay and one reverb, shared by all the tracks. Each track's sends are on [MIX](#mix), and how loud the effects come
+back is on [MIXER](#mixer), in OUTPUT. SELECT goes through four groups.
+
+<img src="screens/fx-delay.png" width="256" align="right" alt="FX: DELAY">
+
+**DELAY**
+
+- **TIME**: the left of the dial is note values that follow the tempo, 1/32 to 1/4D; the right is 10 ms to 1 s. At slow
+  tempos a note value too long for the delay's memory is halved. The time in ms is shown above.
+- **FEEDBK**: how many repeats.
+- **TONE**: how bright the repeats are.
+- **PINGPG**: repeats alternate left and right.
+
+<br clear="right">
+
+<img src="screens/fx-wear.png" width="256" align="right" alt="FX: WEAR">
+
+**WEAR** damages the delay's repeats. Each pass does it again, so the more FEEDBK, the further it goes.
+
+- **LOSS**: fewer bits and a lower sample rate, and darker.
+- **WOBBLE**: the pitch drifts and shakes, like a tired tape. A little goes a long way.
+- **SKIP**: pieces drop out or stutter.
+- **SMEAR**: repeats blur into each other.
+
+<br clear="right">
+
+<img src="screens/fx-reverb.png" width="256" align="right" alt="FX: REVERB">
+
+**REVERB**
+
+- **SIZE**: of the space.
+- **DECAY**: 0.2 to 12 seconds.
+- **TONE**: dark to bright.
+- **RATE**: the sample rate the reverb runs at, 4 to 24 kHz. Lower is grainier, and also larger and lower in pitch, like
+  a tape slowed down.
+
+<br clear="right">
+
+<img src="screens/fx-grain.png" width="256" align="right" alt="FX: GRAIN">
+
+**GRAIN** roughens the reverb.
+
+- **ERODE**: takes bits away each time the sound goes round, so the tail gets coarser as it fades, then stops.
+- **HOLD**: from a smooth output to a stepped one.
+
+<br clear="right">
+
+### MIXER
+
+<img src="screens/mixer.png" width="256" align="right" alt="MIXER">
+
+Eight faders and the master, with pan, mute (M) and solo (S) beneath. The frame shows which tracks the knobs hold.
+SELECT goes through the levels, the pans, and **OUTPUT**: MASTER and the delay and reverb returns.
+
+Here the **lower pads mute**, and **F1 + pad solos**. To select a track, use VALUE or LEFT / RIGHT. A muted track
+pauses, its modulators too, and carries on from there.
+
+<br clear="right">
+
+### SCENES
+
+<img src="screens/scenes.png" width="256" align="right" alt="SCENES">
+
+A scene holds all eight tracks: segments, parameters, modulators, mutes and solos. It doesn't hold the effects, the tempo,
+the master or the project's settings.
+
+**F1 + STEP** stores and **STEP** recalls, from any screen. Storing over a scene doesn't ask.
+
+A recall is immediate, unless the project's [SCENES setting](#project-settings) makes it wait for the next step, beat or
+bar. While a scene waits, its number, cell and STEP key blink. Press its STEP again to call it off, or another to have
+that one instead. When the transport is stopped, a recall is always immediate, and stopping it lets a waiting scene in.
+
+Each cell shows where its eight segments lie in the sample, so you can tell scenes apart.
+
+<br clear="right">
+
+## Project settings
+
+<img src="screens/settings.png" width="256" align="right" alt="PROJECT with its settings on the knobs">
+
+On **PROJECT** (F3), press **SELECT right**. The settings are saved with the project.
+
+| Setting | Default | Does |
+|---|---|---|
+| **GLITCH** | ON | The screen slips now and then on a trigger, and at every scene recall. OFF, it holds still. |
+| **FLASH** | ON | Track pads flash on triggers. OFF, they stay steady. |
+| **AUTOPL** (autoplay) | ON | Loading a sample or project starts the transport, and so does switching on. OFF, it stays as it was. |
+| **SCENES** | OFF | What a scene recall waits for: the next STEP (a 1/16), BEAT or BAR. OFF, nothing. |
+
+A new sample keeps the settings you have.
+
+<br clear="right">
+
+## Recording a take
+
+**F1 + F4** records the main mix to the card, from bar line to bar line.
+
+1. Press it once to arm: REC blinks at the top, and recording starts at the next bar. If the transport was stopped, it
+   starts.
+2. Press it again to finish at the end of the bar. Stopping the transport also ends the take.
+
+Pressing it again before recording has started cancels it. Takes are 24-bit, 48 kHz stereo, saved as
+`/SAMPLES/CEREMONY/TAKE001.WAV` and so on. Load one from SAMPLE to make a piece out of a piece.
+
+## Tracks over USB
+
+The device is a USB audio interface. When a computer records its **Multitrack** device, tracks 1-8 arrive on Out 1-8,
+after their level and pan, without the delay, the reverb or the master. This needs a high-speed USB connection and, on
+Windows, a program that opens the device itself, as DAWs do. Enaga's documentation has the details.
+
+## Files on the card
+
+| Path | Holds |
+|---|---|
+| `/ENAGA/APPS/CEREMONY/APP.ENA` | The app |
+| `/SAMPLES` | Where the browser starts looking for WAVs |
+| `/SAMPLES/CEREMONY/TAKEnnn.WAV` | Takes |
+| `/ENAGA/DATA/CEREMONY/*.CMY` | Projects |
+| `/ENAGA/DATA/CEREMONY/AUTOSAVE.CMY` | Where you left off: written on switching off or leaving the app, loaded at the next start |
+| `/ENAGA/DATA/CEREMONY/BENCH.TXT` | BENCH's last results |
+
+A project remembers where its sample is, not the sample itself. If you move or rename the WAV, the project can't load
+it.
+
+## BENCH
+
+PROJECT, OK, **BENCH** measures how hard ceremony works the device. It is for development; you don't need it to play.
+It takes about a minute, makes sound while it runs, and writes `BENCH.TXT`. Your project comes back afterwards,
+stopped. CLR ends it early.
+
+## If something seems wrong
+
+- **No sound.** Is it playing? The beat dots move when it is; F5 starts it. Check MASTER, and that no track is soloed
+  by accident (a cyan pad).
+- **A sequence never fires.** Lower THRESH on PATTERN, or move X and Y.
+- **No delay or reverb.** Raise the track's sends on MIX, and check the returns on MIXER, OUTPUT.
+- **`SAMPLE MISSING`.** The project's WAV isn't where it was when the project was saved.
+- **`NOT ENOUGH MEMORY`.** The sample didn't fit. Use a shorter one.
+- **The screen tears.** It's meant to. Turn GLITCH off in the [project's settings](#project-settings).
