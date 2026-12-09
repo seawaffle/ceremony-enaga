@@ -5,6 +5,7 @@
       "folder": "CEREMONY",
       "name": "Ceremony",
       "kind": "instrument",
+      "thumbnail": "docs/screens/overview.png",
       "summary": "A glitch sampler: eight tracks play random segments of one WAV, retriggered by a perlin noise grid.",
       "description": "Load a WAV and each of eight tracks gets a random segment of it, looping as a drone or retriggered by a perlin noise sequencer. Each track has speed (-2x to 2x), sample-rate reduction, bit crushing, overdrive, a filter, sends to a shared delay and reverb, and four modulators. Sixteen scenes store and recall everything. Projects save to the card."
     }
