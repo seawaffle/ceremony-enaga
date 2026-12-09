@@ -71,3 +71,7 @@ names, and attaches `CEREMONY.ENA` to the tag's GitHub release.
 
 [PLAN.md](PLAN.md) is the working log: decisions, measurements and what comes next. [SPEC.md](SPEC.md) is the
 original's behaviour, as ported.
+
+## Licence
+
+[MIT](LICENSE).
