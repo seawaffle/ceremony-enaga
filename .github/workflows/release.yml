@@ -1,0 +1,84 @@
+# On a version tag (git tag v0.1.0, then git push origin v0.1.0): runs the tests, builds the app with the SDK of the
+# Enaga release enaga-app.json names, and attaches it to the tag's GitHub release as CEREMONY.ENA. Enaga's template
+# workflow, with the tests and TI's compiler: loops.ti.c is the audio's inner loops, much slower built by GCC.
+# Started by hand (Actions, Release, Run workflow) it does all but publish.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # TI's installer, a public download, pinned by its SHA-256: the one Enaga's own release workflow uses.
+  CGT_VERSION: 8.5.0.LTS
+  CGT_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-vqU2jj6ibH/8.5.0.LTS/ti_cgt_c6000_8.5.0.LTS_linux-x64_installer.bin
+  CGT_SHA256: 772511aa92dc36bd32622aad754c08797cefd8973bfd6c7bc1ceeb784955b37c
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get Enaga's SDK and toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enaga=$(python3 -c 'import json; print(json.load(open("enaga-app.json"))["enaga"])')
+          gh release download "v$enaga" --repo seawaffle/enaga --dir "$RUNNER_TEMP/enaga" \
+            --pattern "enaga-sdk-v$enaga.zip" --pattern "enaga-toolchain-v$enaga-linux-x86_64.tar.xz"
+          unzip -q "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga.zip" -d "$RUNNER_TEMP/enaga"
+          tar -xf "$RUNNER_TEMP/enaga/enaga-toolchain-v$enaga-linux-x86_64.tar.xz" -C "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga/tools"
+          echo "SDK=$RUNNER_TEMP/enaga/enaga-sdk-v$enaga" >> "$GITHUB_ENV"
+
+      # test_usb_outs needs the USB outputs in Enaga's stand-in host, which came after 0.6.0.
+      - name: Test
+        run: |
+          tests=()
+          for t in tests/test_*.cpp; do
+            t=$(basename "$t" .cpp)
+            if [ "$t" = test_usb_outs ] && ! grep -q set_usb_outputs "$SDK/include/enaga/testing.hpp"; then
+              echo "::notice::$t skipped: this Enaga SDK has no USB outputs in its test host"
+              continue
+            fi
+            tests+=("$t")
+          done
+          python3 -B "$SDK/tools/host_test.py" . "${tests[@]}"
+
+      - name: Restore TI's compiler
+        id: cgt
+        uses: actions/cache@v6
+        with:
+          path: ~/ti
+          key: ti-cgt-c6000-${{ env.CGT_VERSION }}-${{ env.CGT_SHA256 }}
+
+      - name: Download and install TI's compiler
+        if: steps.cgt.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/cgt-installer.bin" "$CGT_URL"
+          echo "$CGT_SHA256  $RUNNER_TEMP/cgt-installer.bin" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/cgt-installer.bin"
+          "$RUNNER_TEMP/cgt-installer.bin" --mode unattended --prefix "$HOME/ti"
+
+      - name: Build
+        run: |
+          export ENAGA_TI_CGT="$HOME/ti/ti-cgt-c6000_${CGT_VERSION}"
+          test -x "$ENAGA_TI_CGT/bin/cl6x"      # without it the build would fall back to GCC and say nothing
+          python3 -B "$SDK/tools/release_app.py" -o dist
+          sha256sum dist/*
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "ceremony $GITHUB_REF_NAME" --generate-notes
+          fi

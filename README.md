@@ -65,5 +65,9 @@ the original `ceremony` (for its `melody.wav`) side by side:
 | `tools/profile.py` | Where the audio time goes |
 | `tools/bench.py` | Runs BENCH in the emulator, and compares it with a unit's `BENCH.TXT` |
 
+To release, push a version tag (`git tag v0.1.0`, then `git push origin v0.1.0`): the
+[Release workflow](.github/workflows/release.yml) runs the tests, builds with the Enaga release that `enaga-app.json`
+names, and attaches `CEREMONY.ENA` to the tag's GitHub release.
+
 [PLAN.md](PLAN.md) is the working log: decisions, measurements and what comes next. [SPEC.md](SPEC.md) is the
 original's behaviour, as ported.
