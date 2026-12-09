@@ -107,7 +107,7 @@ header. Trigger slips limited to the first trigger of each bar (70 ms). Knob val
 bands anywhere in the stage, now and then a burst of 4-6; 40-120 ms; own Random so the music's isn't disturbed).
 Waveform views are normalised for display only (const drawing code; audio untouched), at most +30 dB, the gain
 shown as "+nDB" on detailed views; OVERVIEW lanes linear for contrast. 16 scenes (project format 2).
-No release yet: saved projects and seed patterns need no compatibility. Perlin noise reworked: gradients 22.5
+Before v0.1.0 (released 2026-12-09) saved projects and seed patterns needed no compatibility. Perlin noise reworked: gradients 22.5
 degrees off the axes (no straight seams) plus a turned half-weight detail layer (zero points no longer on the
 threshold); spread matched to the old field; tests/test_perlin.cpp.
 tests/test_usb_outs.cpp now uses Enaga's set_usb_outputs/usb_sent (merged in Enaga main 0b8f963).
