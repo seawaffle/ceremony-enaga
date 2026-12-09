@@ -30,8 +30,8 @@ It is a port of ceremony, a terminal app written in Rust, to the Sonicware SmplT
 
 1. Install Enaga on the device ([its instructions](https://github.com/seawaffle/enaga#installing)). ceremony needs
    the Enaga version it was built for, now 0.6.0.
-2. [Build](#building) ceremony and copy `build/APP.ENA` to `/ENAGA/APPS/CEREMONY/APP.ENA` on the card. Put some WAVs
-   in `/SAMPLES`.
+2. Download `CEREMONY.ENA` from the [latest release](https://github.com/seawaffle/ceremony-enaga/releases/latest)
+   (or [build it](#building)) and copy it to the card as `/ENAGA/APPS/CEREMONY/APP.ENA`. Put some WAVs in `/SAMPLES`.
 3. Start it. Press **F4** (SAMPLE), then **OK**, pick a WAV, and **OK** again. It starts playing.
 4. Press **F1 + OK** until you like what you hear. Select a track with the lower row of pads, open its screens with
    the upper row, and turn knobs A-D.
@@ -41,8 +41,8 @@ It is a port of ceremony, a terminal app written in Rust, to the Sonicware SmplT
 
 ## Status
 
-In development. It is developed and tested on the SmplTrek emulator. There is no release yet, and until there is
-one, saved projects may stop loading from one build to the next.
+Early, and still changing. It is developed and tested on the SmplTrek emulator. Until 1.0, projects saved by one
+version may not load in the next.
 
 ## Building
 
