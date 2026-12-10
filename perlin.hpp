@@ -19,6 +19,9 @@ struct PerlinGrid {
     float get(int x, int y) const { return values[y * kGridSize + x]; }
 };
 
+// Track t's noise: the same at every SCALE, and for good, as scenes keep only where in it their windows are.
+inline uint32_t track_noise_seed(int t) { return uint32_t(42 + t); }
+
 // Whether step 0-15 of the window at (wx, wy) triggers at `threshold`.
 inline bool perlin_trigger(const PerlinGrid &g, int wx, int wy, int step, float threshold) {
     return g.get(wx + step % kWindowSize, wy + step / kWindowSize) > threshold;

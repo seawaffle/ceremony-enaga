@@ -13,6 +13,7 @@
 #include <enaga/ui.hpp>
 
 #include "bench.hpp"
+#include "dice.hpp"
 #include "drift.hpp"
 #include "engine.hpp"
 #include "gfx.hpp"
@@ -120,7 +121,7 @@ public:
         engine_.init();
         for (int t = 0; t < kTracks; t++) {
             for (PerlinGrid *&g : grids_[t]) g = new PerlinGrid;
-            grids_[t][0]->generate(42 + t, float(kTrackParams[kScale].initial) * 0.01f);
+            grids_[t][0]->generate(track_noise_seed(t), float(kTrackParams[kScale].initial) * 0.01f);
             grid_scale_[t] = kTrackParams[kScale].initial;
             engine_.track[t].grid = grids_[t][0];
         }
@@ -237,8 +238,9 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_CLR:   // F1 + CLR: the knobs on screen rolled; CLR: the last roll undone
-            if (func_) roll_page();
+        case ENAGA_KEY_CLR:   // F1 + CLR: what is on screen rolled, the knobs or all tracks; CLR: the last roll undone
+            if (func_ && page_ == kOverview) roll_all();
+            else if (func_) roll_page();
             else undo_roll();
             return;
         case ENAGA_KEY_F2: open_page(kOverview); return;
@@ -655,6 +657,7 @@ private:
         if (!page) return;
         if (page == &knobs_ || page == &mod_page_) touch(track_);
         roll_count_ = 0;
+        roll_all_tracks_ = 0;
         const int first = page->group() * 4, count = page_param_count(*page);
         for (int i = first; i < first + 4 && i < count; i++) {
             const enaga::ui::Param &p = page_param(*page, i);
@@ -708,6 +711,7 @@ private:
     }
 
     void undo_roll() {
+        if (roll_all_tracks_) { undo_roll_all(); return; }
         for (int k = 0; k < roll_count_; k++) if (roll_[k].kind != RollKind::global) touch(roll_[k].track);
         if (!roll_count_) { notice_.show("NOTHING TO UNDO"); return; }
         for (int k = roll_count_ - 1; k >= 0; k--) {
@@ -721,6 +725,57 @@ private:
             }
         }
         roll_count_ = 0;
+        refresh_page();
+        notice_.show("UNDONE");
+    }
+
+    // F1 + CLR on OVERVIEW: all of every track (dice.hpp) but its LEVEL, mute and solo, all at once as a scene comes in.
+    // What was is kept whole, for CLR.
+    void roll_all() {
+        if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
+        if (pending_project_) return;        // project_->current is the one loading, and about to replace it all
+        drop_cue();
+        drop_seeps();
+        drift_.release();
+        roll_count_ = 0;
+        before_roll_.capture(engine_);
+        roll_all_tracks_ = (1u << kTracks) - 1;
+        Snapshot &next = project_->current;  // (no room for one on the stack)
+        next = before_roll_;
+        for (int t = 0; t < kTracks; t++) {
+            TrackSnapshot &s = next.tracks[t];
+            const Roll r = roll();
+            s.values[kMode] = r.mode;
+            s.values[kDivision] = r.division;
+            s.segment_start = r.start;
+            s.segment_end = r.end;
+            roll_track(s, t, random_, roll_grid_);
+        }
+        apply_snapshot(next);
+        refresh_page();
+        notice_.show("ALL ROLLED  CLR: UNDO");
+    }
+
+    // Back to what was, but for the tracks that have drifted elsewhere since, and the levels, mutes and solos: the roll
+    // left those alone, so any change to them is the player's.
+    void undo_roll_all() {
+        if (pending_project_) return;
+        drop_cue();
+        drop_seeps();
+        if (!roll_all_tracks_) { notice_.show("NOTHING TO UNDO"); return; }   // (a scene, or the last track, came in just now)
+        drift_.release();
+        Snapshot &next = project_->current;
+        next.capture(engine_);
+        for (int t = 0; t < kTracks; t++) {
+            if (!(roll_all_tracks_ >> t & 1)) continue;
+            const TrackSnapshot now = next.tracks[t];
+            next.tracks[t] = before_roll_.tracks[t];
+            next.tracks[t].values[kLevel] = now.values[kLevel];
+            next.tracks[t].mute = now.mute;
+            next.tracks[t].solo = now.solo;
+        }
+        roll_all_tracks_ = 0;
+        apply_snapshot(next);
         refresh_page();
         notice_.show("UNDONE");
     }
@@ -783,7 +838,7 @@ private:
         const int scale = sh.values[kScale];
         if (scale == grid_scale_[t] || sh.grid_seen != sh.grid_serial) return;
         PerlinGrid *spare = sh.grid == grids_[t][0] ? grids_[t][1] : grids_[t][0];
-        spare->generate(42 + t, float(scale) * 0.01f);
+        spare->generate(track_noise_seed(t), float(scale) * 0.01f);
         grid_scale_[t] = scale;
         sh.grid = spare;
         sh.grid_serial = sh.grid_serial + 1;
@@ -886,6 +941,7 @@ private:
 
     void scene_recalled(int n) {
         active_scene_ = n;
+        roll_all_tracks_ = 0;                // CLR would take the scene away again
         drift_.settle(n);
         scene_ms_ = now_ ? now_ : 1;
         refresh_page();
@@ -919,7 +975,7 @@ private:
             const TrackShared &sh = engine_.track[t];
             if (sh.grid_seen != sh.grid_serial) return;   // the spare is still being let go of: the next update
             PerlinGrid *spare = sh.grid == grids_[t][0] ? grids_[t][1] : grids_[t][0];
-            spare->generate(42 + t, float(scale) * 0.01f);
+            spare->generate(track_noise_seed(t), float(scale) * 0.01f);
             cue_grids_[t] = spare;
         }
         cue_taken_ = engine_.cues_taken();
@@ -1005,7 +1061,7 @@ private:
         if (p.scale != grid_scale_[t]) {
             if (sh.grid_seen != sh.grid_serial) return;   // the spare is still being let go of: the next update
             p.grid = sh.grid == grids_[t][0] ? grids_[t][1] : grids_[t][0];
-            p.grid->generate(42 + t, float(p.scale) * 0.01f);
+            p.grid->generate(track_noise_seed(t), float(p.scale) * 0.01f);
         }
         p.taken = engine_.seeps_taken(t);
         p.armed = true;
@@ -1020,6 +1076,7 @@ private:
         active_scene_ = cell >= 0 && scenes_[cell].used ? cell : -1;
         for (int k = 0; k < roll_count_; k++)   // CLR would put the old track's values on the new one
             if (roll_[k].kind != RollKind::global && roll_[k].track == t) { roll_count_ = 0; break; }
+        roll_all_tracks_ &= ~(1u << t);
         if (t == track_ || page_ == kMixer) refresh_page();
     }
 
@@ -1287,6 +1344,7 @@ private:
     void sample_loaded() {
         drop_cue();                           // a scene of the old sample's
         drop_seeps();
+        roll_all_tracks_ = 0;
         Sample s = loader_.take();
         old_sample_ = sample_.data;           // freed once the engine has let go of it
         sample_ = s;
@@ -2690,6 +2748,9 @@ private:
     int knob_vals_[kKnobMax] = {}, knob_map_[kKnobMax] = {-1, -1, -1, -1, -1, -1, -1, -1}, knob_count_ = 4;
     RollEntry roll_[kRollMax];   // what the last roll changed, as it was
     int roll_count_ = 0;
+    Snapshot before_roll_;       // every track as it was before roll_all(),
+    uint32_t roll_all_tracks_ = 0;   // and a bit for each that CLR would put back; 0: that wasn't the last roll
+    PerlinGrid roll_grid_;       // roll_all()'s, to choose the patterns from
     // BENCH
     BenchStep bench_step_ = BenchStep::off;
     volatile int bench_arm_ = 0;          // 1 measuring, 2 asked to stop, 3 the audio side has stopped

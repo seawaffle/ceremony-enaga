@@ -248,6 +248,14 @@ recalling, F1 + OK and DRIFT from OFF let go. Tracks that can't be heard don't m
 GlobalParam (files still load). No measurable cost with DRIFT at its most on the stress project. tests/test_drift.cpp.
 Not done: a hand recall that seeps.
 
+The big roll (user, 2026-12-10; built the same day on the branch roll-all, not yet run on a unit or listened to): F1 + CLR
+on OVERVIEW rolls everything on all eight tracks; CLR takes it back. dice.cpp: odds in tables (Claude's guesses, to tune by
+ear), each track plain with an oddity or two. LEVEL, mute, solo and all globals spared. THRESHOLD is chosen from the
+window's own values, for 2-12 hits of 16; a modulator on PERLIN X / Y is kept slow and shallow, with a hit in the first
+four steps wherever it goes (a pattern starts over whenever its window moves, so a fast one never got to its hits). The
+undo keeps tracks that drifted since, and ends with a scene recall or a load. Cost (emulator, ten rolls): 17-22 %, 14 %
+before. tests/test_dice.cpp. Possible next: the same dice for DRIFT's empty cells; undo for OK and F1 + OK.
+
 Still to build, in order:
 1. Scratches: damaged spots at fixed places in a segment; the playhead trips there the same way every pass; marked on
    the waveforms.

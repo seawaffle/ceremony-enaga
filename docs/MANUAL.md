@@ -49,7 +49,7 @@ store it as a scene, and roll again.
 | SELECT left / right | The next four parameters, where a screen has more | |
 | VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator) | |
 | OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
-| CLR | Undoes the last knob roll | Rolls the four knobs on screen |
+| CLR | Undoes the last F1 + CLR | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
 
 On [MIXER](#mixer) the lower pads mute, and solo with F1.
 
@@ -84,9 +84,15 @@ division.
 | OK | The selected track: a new segment, drone or sequence, and division |
 | F1 + OK | The same, for all eight tracks |
 | F1 + CLR | The four knobs on screen, each to anywhere in its range |
+| F1 + CLR on OVERVIEW | Everything on all eight tracks: what F1 + OK does, and their sound, patterns and modulators |
 | CLR | Puts back what the last F1 + CLR changed (one step back) |
 
-F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, DRIFT and
+On **OVERVIEW**, F1 + CLR gives you eight new tracks. Its dice are loaded: each track starts plain and picks up an oddity
+or two, so they don't all come out filtered, crushed and drenched. Levels, mutes and solos stay as they are, and so does
+everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings the old tracks back, segments too, until
+you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
+
+On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, DRIFT and
 STRAY, and the project's settings. On a modulator's depths, each comes up 0 half the time.
 
 OK can't be undone. Store a scene first if you might want the track back.

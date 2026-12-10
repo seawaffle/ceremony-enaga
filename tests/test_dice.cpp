@@ -1,0 +1,151 @@
+// The big roll (dice.cpp): whatever comes up is in range, leaves alone what it should, starts plain more often than
+// not, and can be heard.
+#include <enaga/testing.hpp>
+
+#include <cmath>
+#include <cstdio>
+
+#include "../dice.hpp"
+#include "../insert.hpp"
+
+using namespace enaga::testing;
+using namespace ceremony;
+
+namespace {
+
+constexpr int kBlock = ENAGA_BLOCK_FRAMES;
+int16_t data[96000];
+Sample sample;
+Engine engine;
+PerlinGrid grid, playing;
+
+}  // namespace
+
+int main() {
+    Checks t;
+    enaga::dsp::Random random(0x1234);
+
+    bool in_range = true, kept = true, pattern = true, routed = true, speed = true, sliding = true;
+    int flat = 0, places = 0;
+    int rolls = 0, plain = 0, open = 0, inserts = 0, moved[3] = {}, worst_low = 99, worst_high = 0, loaded = 0;
+    for (int i = 0; i < 4000; i++) {
+        static Snapshot base;
+        base.defaults();
+        TrackSnapshot s = base.tracks[0];
+        s.values[kMode] = int16_t(i & 1);
+        s.values[kDivision] = 7;
+        s.values[kLevel] = 33;
+        s.route[kLevel] = 2;                 // an old routing, onto a modulator that is about to change
+        s.depth[kLevel] = -100;
+        s.segment_start = 100;
+        s.segment_end = 2000;
+        s.mute = 1;
+        const int track = i % kTracks;
+        roll_track(s, track, random, grid);
+        kept = kept && s.values[kMode] == (i & 1) && s.values[kDivision] == 7 && s.values[kLevel] == 33 &&
+               s.segment_start == 100 && s.segment_end == 2000 && s.mute == 1 && s.solo == 0;
+        for (int p = 0; p < kTrackParamCount; p++)
+            in_range = in_range && s.values[p] >= kTrackParams[p].min && s.values[p] <= kTrackParams[p].max;
+        for (const auto &m : s.mods)
+            for (int p = 0; p < kModParamCount; p++)
+                in_range = in_range && m[p] >= kModParams[p].min && m[p] <= kModParams[p].max;
+        int routes = 0;
+        for (int p = 0; p < kTrackParamCount; p++) {
+            if (s.route[p] < 0) { routed = routed && s.depth[p] == 0; continue; }
+            routes++;
+            routed = routed && s.route[p] < 2 && modulatable(p) && p != kLevel && s.depth[p] != 0;
+        }
+        routed = routed && routes <= 2;
+        if (routes <= 2) moved[routes]++;
+        speed = speed && std::abs(s.values[kSpeed]) >= 25;
+
+        playing.generate(track_noise_seed(track), float(s.values[kScale]) * 0.01f);
+        int hits = 0;
+        for (int k = 0; k < kSteps; k++)
+            hits += perlin_trigger(playing, s.values[kPerlinX], s.values[kPerlinY], k, float(s.values[kThreshold]) * 0.01f);
+        if (hits < worst_low) worst_low = hits;
+        if (hits > worst_high) worst_high = hits;
+        const bool slides = s.route[kPerlinX] >= 0 || s.route[kPerlinY] >= 0;   // (its THRESHOLD may be lower for it)
+        pattern = pattern && hits >= 2 && (hits <= 12 || slides);
+        const int rx = std::abs(s.depth[kPerlinX]) * 30 / 100, ry = std::abs(s.depth[kPerlinY]) * 30 / 100;
+        for (int dy = -ry; dy <= ry; dy++)
+            for (int dx = -rx; dx <= rx; dx++) {
+                const int x = s.values[kPerlinX] + dx, y = s.values[kPerlinY] + dy;
+                if (x < 0 || y < 0 || x > kMaxWindowPos || y > kMaxWindowPos) continue;
+                int some = 0;
+                int early = 0;
+                for (int k = 0; k < 4; k++) early += perlin_trigger(playing, x, y, k, float(s.values[kThreshold]) * 0.01f);
+                for (int k = 0; k < kSteps; k++) some += perlin_trigger(playing, x, y, k, float(s.values[kThreshold]) * 0.01f);
+                sliding = sliding && (early > 0 || !slides);
+                flat += slides && some == kSteps;
+                places += slides;
+            }
+
+        rolls++;
+        const bool clean = s.values[kDecimate] == 200 && s.values[kBits] == 16 && s.values[kDrive] == 0;
+        plain += clean;
+        loaded += s.values[kDecimate] < 200 && s.values[kBits] < 16 && s.values[kDrive] > 0;
+        open += s.values[kFilterType] == kLowPass && s.values[kCutoff] == 200;
+        inserts += s.values[kInsert] != kInsertOff;
+    }
+    std::printf("of %d: uncoloured %d, all three crushers %d, filter open %d, insert %d, moved %d / %d / %d, hits %d-%d\n",
+                rolls, plain, loaded, open, inserts, moved[0], moved[1], moved[2], worst_low, worst_high);
+    t.check("every value in its range", in_range);
+    t.check("segment, MODE, DIVISION, LEVEL and mute left alone", kept);
+    t.check("at most two parameters moved, never LEVEL, and no old routing left", routed);
+    t.check("SPEED never near standing still", speed);
+    t.check("every pattern has some hits and some rests", pattern);
+    std::printf("where a window slides: %d of %d places hit on every step\n", flat, places);
+    t.check("a window a modulator slides has an early hit wherever it goes", sliding);
+    t.check("mostly plain, a few oddities", plain > rolls / 4 && loaded < rolls / 20 && open > rolls * 4 / 10 &&
+                                            inserts > rolls * 4 / 10 && inserts < rolls * 6 / 10);
+
+    // Heard: a chord with harmonics falling off as music's do, and some noise; one track, four seconds of each.
+    enaga::dsp::Random noise(7);
+    for (int i = 0; i < 96000; i++) {
+        double x = 0.02 * (noise.unipolar() * 2.0 - 1.0);
+        for (double f : {110.0, 164.8, 277.2})
+            for (int h = 1; h <= 12; h++) x += 0.12 / h * std::sin(2 * M_PI * f * h * i / 48000.0 + h);
+        data[i] = int16_t(32767 * std::fmax(-1.0, std::fmin(1.0, x)));
+    }
+    sample.data = data;
+    sample.frames = 96000;
+    sample.rate = 48000;
+    sample.channels = 1;
+    engine.init();
+    for (TrackShared &sh : engine.track) sh.grid = &playing;
+    engine.set_sample(&sample);
+    run_clock(120.0f, 0);
+    for (int k = 1; k < kTracks; k++) engine.track[k].mute = true;
+    double quietest = 1e9, loudest = 0;
+    bool finite = true;
+    for (int i = 0; i < 1000; i++) {
+        static Snapshot base;
+        base.defaults();
+        TrackSnapshot s = base.tracks[0];
+        s.values[kMode] = int16_t(i & 1);
+        s.values[kDivision] = 7;             // 1/16: the pattern in two seconds
+        s.segment_start = random.next() % 90000;
+        s.segment_end = s.segment_start + 375 + random.next() % 5000;
+        roll_track(s, 0, random, grid);
+        playing.generate(track_noise_seed(0), float(s.values[kScale]) * 0.01f);
+        engine.load_track(0, s);
+        engine.track[0].segment_start = s.segment_start;
+        engine.track[0].segment_end = s.segment_end;
+        engine.track[0].segment_serial = engine.track[0].segment_serial + 1;
+        engine.track[0].reset_serial = engine.track[0].reset_serial + 1;
+        double peak = 0;
+        for (int b = 0; b < 3000; b++) {
+            float out[2 * kBlock];
+            engine.render(nullptr, out, kBlock);
+            if (b < 375) continue;           // the one before ringing out
+            for (float x : out) { finite = finite && std::isfinite(x); peak = std::fmax(peak, std::fabs(x)); }
+        }
+        quietest = std::fmin(quietest, peak);
+        loudest = std::fmax(loudest, peak);
+    }
+    std::printf("1,000 tracks alone: peaks %.3f to %.3f\n", quietest, loudest);
+    t.check("all of them can be heard", finite && quietest > 0.01);
+    t.check("none of them blares", loudest < 1.0);
+    return t.finish();
+}
