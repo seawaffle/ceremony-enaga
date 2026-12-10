@@ -178,7 +178,7 @@ void Engine::play(Track &tr, const Settings &s, float *l, float *r, int from, in
     if (s.sequence && rate != 0) {   // a one-shot: how many frames are left before it runs off the segment
         float left = rate > 0 ? (flen - tr.index) * reciprocal(rate) : tr.index * reciprocal(-rate) + 1.0f;
         int m = rate > 0 ? -floor_int(-left) : floor_int(left);
-        if (m < count) { count = m < 0 ? 0 : m; ends = true; }
+        if (m <= count) { count = m < 0 ? 0 : m; ends = true; }   // =: or one that ends with the block starts again
     }
     const int16_t *base = sample->data + tr.start * sample->channels;
     if (sample->channels == 2) cer_play_stereo(base, len, &tr.index, rate, l + from, r + from, count);
