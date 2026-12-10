@@ -15,10 +15,13 @@ enum TrackParam {
     kFilterType, kCutoff, kResonance, kPan,          // FILTER
     kDecimate, kBits, kDrive, kTone,                 // COLOUR
     kDelaySend, kReverbSend,                         // SENDS
+    kInsert, kInsertA, kInsertB, kInsertMix,         // COLOUR, the second set: insert.hpp says what A and B are
     kTrackParamCount
 };
 extern const enaga::ui::Param kTrackParams[kTrackParamCount];
 extern const char *const kTrackGroupNames[];
+// INSERT A or B (`p`) as the type in the slot means it: its name and how it is shown.
+enaga::ui::Param insert_param(int type, int p);
 
 enum FilterType { kLowPass, kHighPass, kBandPass };
 constexpr int kDivisionCount = 9;
@@ -27,7 +30,7 @@ extern const int kDivisionTicks[kDivisionCount];
 bool division_swings(int division);
 
 // Modulation targets are the continuous track parameters; this says which are (and gives their order).
-inline bool modulatable(int p) { return p != kMode && p != kDivision && p != kFilterType && p != kScale; }
+inline bool modulatable(int p) { return p != kMode && p != kDivision && p != kFilterType && p != kScale && p != kInsert; }
 
 // ---- modulators: 4 per track ----
 constexpr int kMods = 4;
@@ -50,6 +53,8 @@ enum GlobalParam {
     kDelayTime, kDelayFeedback, kDelayTone, kDelayPingPong, kDelayLoss, kDelayWobble, kDelaySkip, kDelaySmear,
     kReverbSize, kReverbDecay, kReverbTone, kReverbRate, kReverbErode, kReverbHold,
     kGlitch, kFlash, kAutoplay, kSceneQuantize,      // the project's settings (PROJECT, the second group)
+    kPerfSkip, kPerfReverse, kPerfDropout, kPerfFreeze, kPerfSeek, kPerfPhase, kPerfAge,   // where each performance
+    kPerfPush,                                       // effect starts (PerformEffect's order), and how far pressure pushes
     kGlobalParamCount
 };
 // kSceneQuantize: what a scene recall waits for while the transport runs (0 nothing), and that in clock ticks.

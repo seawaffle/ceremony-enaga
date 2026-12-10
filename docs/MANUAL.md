@@ -40,7 +40,7 @@ store it as a scene, and roll again.
 | F3 | PROJECT | |
 | F4 | SAMPLE | Records a [take](#recording-a-take) |
 | F5 | Play, with every track [from the top](#the-idea) / stop | Starts again from the top |
-| F6 | FX | |
+| F6 | FX | [PERFORM](#perform): the pads play effects |
 | F7 | MIXER | |
 | F8 | SCENES | |
 | STEP 1-16 | Recalls a scene | Stores it |
@@ -161,6 +161,20 @@ tone's tilt.
 - **BITS**: bit crushing, down to 1. OFF at the top.
 - **DRIVE**: overdrive. Even at 0 there is a slight, uneven saturation: that is ceremony's own sound.
 - **TONE**: darker below 50 %, brighter above.
+
+<br clear="right">
+
+<img src="screens/insert.png" width="256" align="right" alt="COLOUR: the insert">
+
+**SELECT right** is the track's insert: one more effect, of a type you choose with knob A. B and C are the type's own, and
+D, **MIX**, is how much of it there is. A modulator can move all but the type.
+
+| Type | What it does | Knob B | Knob C |
+|---|---|---|---|
+| **CHIME** | A small tuned metal bar, struck by every cut | NOTE, A2 to A7 on a pentatonic scale | RING, how long it sounds |
+| **TWIN** | A second playhead, slightly faster, so the two slide out of phase | DRIFT, how much faster | WIDTH, the first to the left, the twin to the right |
+| **DUST** | Crackle and hiss that rise and fall with the track | DENSE, crackles a second | GRAIN, dull to sharp |
+| **TONE** | A tiny window of the track held as a glassy drone | PITCH, A0 to A3 | HOLD, how long before it catches a new window; STAY: never, until the track gets a new segment |
 
 <br clear="right">
 
@@ -287,6 +301,36 @@ back is on [MIXER](#mixer), in OUTPUT. SELECT goes through four groups.
 
 - **ERODE**: takes bits away each time the sound goes round, so the tail gets coarser as it fades, then stops.
 - **HOLD**: from a smooth output to a stepped one.
+
+<br clear="right">
+
+### PERFORM
+
+<img src="screens/perform.png" width="256" align="right" alt="PERFORM">
+
+**F1 + F6**. The pads change jobs: the upper seven are effects you hold, the lower eight choose which tracks go through
+them. With none chosen, all of them do. F1 + a lower pad still mutes. The STEP buttons still recall scenes, and any other
+screen's key leaves and lets go of everything.
+
+| Upper pad | Held | Leaning in |
+|---|---|---|
+| **SKIP** | Repeats the last moment, like a stuck CD | Shorter: 1/8, 1/16, 1/32, then so short that it is a note, climbing a pentatonic scale |
+| **REVERSE** | Plays what has just gone by backwards | In shorter pieces |
+| **DROPOUT** | Random holes | More of them |
+| **FREEZE** | Holds what is in the delay and the reverb, and lets nothing new in | Wears the delay's loop and the reverb away |
+| **SEEK** | Jumps about the last two seconds, in time | Jumps more often |
+| **PHASE** | Repeats the last 1/4, the right side a little shorter, so they drift apart | Faster apart |
+| **AGE** | Wears the sound out the longer it is held | Sooner |
+
+- **Knob A** is where the effect you pressed last starts. **Knob B**, PRESS, is how far pressure pushes it; at 0 the pads
+  only switch. While you hold a pad, NOW shows where it has got to.
+- SKIP, REVERSE, SEEK and PHASE replace each other: the last one pressed is heard, and the one before it comes back when
+  you let go. The rest combine freely.
+- The delay and reverb still hear the tracks as they were, so their tails carry on under a skip.
+- FREEZE needs something in the delay or the reverb: turn up some sends on [MIX](#mix). With WEAR at 0 the delay is a plain
+  looper; with it up, the loop falls apart by itself.
+- The picture is the last 2.7 seconds, now at the right, and where the effect is reading: the left side above, the
+  right below.
 
 <br clear="right">
 

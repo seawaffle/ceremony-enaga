@@ -64,6 +64,7 @@ void Echo::prepare() {
     // TONE as Enaga's (800 Hz - 16 kHz), LOSS darkening it up to two octaves more.
     const float cutoff = (800.0f + 15200.0f * tone * tone) * enaga::dsp::exp2(-2.0f * loss);
     tone_coeff_ = 1.0f - enaga::dsp::exp2(-9.0647f * cutoff / kRate);
+    if (s.freeze && loss <= 0.0f) tone_coeff_ = 1.0f;   // frozen, TONE would dull the loop away: only the WEAR does
     // LOSS: each pass held at 48 kHz down to 4 kHz, truncated from 16 bits down to 5 (levels in -1..1).
     hold_inc_ = enaga::dsp::exp2(-3.6f * loss);
     hold_levels_ = loss <= 0.0f ? 0.0f : enaga::dsp::exp2(float(15 - int(loss * 11.0f + 0.5f)));

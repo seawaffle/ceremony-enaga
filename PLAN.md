@@ -149,7 +149,7 @@ value's ms. The first setting after init snaps (no glide from the default). Wear
 LOSS (hold 48 -> 4 kHz, 16 -> 5 bits towards zero, TONE up to 2 octaves darker), WOBBLE (wow 5 ms random drift,
 flutter 0.19 ms at 6.3 Hz; WOBBLE^2), SKIP (chunks of 16-48 blocks; p = 0.6 SKIP^1.5, half dropped, half
 stuttered: replays the chunk before; silent fades round jumps), SMEAR (2 allpasses a side, g = 0.75 SMEAR).
-FREEZE (Engine::delay_freeze, no UI yet: the performance page): input shut out, feedback 1, wear goes on: SKIP's
+FREEZE (the performance page): input shut out, feedback 1, wear goes on: SKIP's
 holes and LOSS's darkening record back in until the loop is gone (test_echo). FX page: DELAY / WEAR / REVERB /
 GRAIN; the returns are on MIXER > OUTPUT only (user). Echoes drawn in dB, worn per repeat as the knobs wear them.
 Cost (emulator, stress, return on vs 0): 2,100 cycles a block without wear (Enaga's ~1,750), 4,700 with all four
@@ -217,3 +217,29 @@ block (trail_, the last 128 blocks); Engine::trail makes that a light per column
 draw_barcode adds it to the waveform's bars (not the background: that pulsed a bigger area than the line). The line
 itself fades out as a frame covers 10-40% of the segment (playhead_focus). OVERVIEW's trigger frames fade over 240 ms
 from mid-grey. tests/test_trail.cpp.
+
+Effects (settled with the user, 2026-12-09). Character: Oval, Jan Jelinek, Nobukazu Takemura (user): warm digital,
+erosion, smear and dust, and skipping as melody (bells, toys, loops out of phase); not harsh bit noise.
+
+Both below are tested on the host and in the emulator only: not yet heard by anyone, nor run on a unit (2026-12-10).
+
+Performance page (2026-12-09, done): F1 + F6, perform.hpp. Held upper pads SKIP REVERSE DROPOUT FREEZE SEEK PHASE AGE; no
+tape stop (user); micro-loop and fast skip are one pad. Lower pads choose the tracks that feed them (Engine::perform_feed,
+none = all; not saved). Pressure pushes; knob A the start (a project parameter each), B the reach. A ring of the fed
+bus's last 2.7 s (int16 x 8192, 512 KiB), written whenever SKIP or PHASE isn't looping it. They run before the delay and
+reverb return, and the sends stay clean; USB Outs are before them. Loop lengths are note values, so SKIP stays on the
+beat whenever it is pressed. FREEZE: Echo and Space; frozen with LOSS 0 the delay's TONE is bypassed (it dulled the
+loop: 0.75 of its level after 12 s, now 1.0). Cost (emulator, stress project 19.7 %): 0 with nothing held, up to 0.9 %
+each, 1.8 % for four. tests/test_perform.cpp.
+
+COLOUR insert (2026-12-09, done): SELECT's second set, kInsert and A B MIX, appended to TrackParam (files still load).
+insert.hpp: CHIME (four modes of a free bar, struck by the mid's change; after the filter), DUST and TONE (before the
+chain), TWIN in Engine::play_twin. Cost of eight on the stress project (20.2 %): CHIME +5.8, TWIN +4.4, DUST +6.9,
+TONE +7.2 (p99 29.6 %). BENCH's STRES has none of them. tests/test_insert.cpp. Later types: WARP, HALO, VOWEL, EDGE.
+Found by its test, older than it: a one-shot ending exactly with a block started again and looped (play: m < count).
+
+Still to build, in order:
+1. Scratches: damaged spots at fixed places in a segment; the playhead trips there the same way every pass; marked on
+   the waveforms.
+2. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other.
+Also open: LOAD PROJECT and F1 + STEP overwrite without asking; a BENCH run on a unit.

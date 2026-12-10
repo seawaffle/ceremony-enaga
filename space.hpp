@@ -28,6 +28,7 @@ public:
         float rate = 16000.0f;
         float erode = 0.0f;   // 0: clean - then 16 bits down to 3 at 1
         float hold = 0.0f;    // 0 interpolated - 1 held
+        bool freeze = false;  // no new input and nothing lost, but what ERODE takes
     };
 
     bool init();              // main context: its memory (the first time: 132 KiB) and a silent start

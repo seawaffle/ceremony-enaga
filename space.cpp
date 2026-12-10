@@ -57,6 +57,13 @@ void Space::prepare() {
     const float cutoff = 600.0f * enaga::dsp::exp2(enaga::dsp::clamp(s.tone, 0.0f, 1.0f) * 5.5f);
     const float w = cutoff / rate;
     damp_coeff_ = w >= 0.5f ? 1.0f : 1.0f - enaga::dsp::exp2(-9.0647f * w);   // 1 - e^(-2 pi w)
+    if (s.freeze) {   // whole steps: between two, the interpolation would dull a loop that never ends
+        for (int i = 0; i < kLines; i++) {
+            target_[i] = float(int(length_[i] + 0.5f));
+            gain_[i] = 1.0f;
+        }
+        damp_coeff_ = 1.0f;
+    }
     // ERODE: none at 0, then levels from 2^15 (16 bits) down to 2^2 (3 bits) across -4..4, the lines' range.
     const float e = enaga::dsp::clamp(s.erode, 0.0f, 1.0f);
     erode_levels_ = e <= 0.0f ? 0.0f : enaga::dsp::exp2(float(15 - int(e * 13.0f + 0.5f))) * 0.25f;
@@ -64,7 +71,8 @@ void Space::prepare() {
 
 void Space::set(const Settings &s) {
     const Settings &o = settings_;
-    if (s.size != o.size || s.decay_s != o.decay_s || s.tone != o.tone || s.rate != o.rate || s.erode != o.erode)
+    if (s.size != o.size || s.decay_s != o.decay_s || s.tone != o.tone || s.rate != o.rate || s.erode != o.erode ||
+        s.freeze != o.freeze)
         changed_ = true;
     settings_ = s;
 }
@@ -108,6 +116,7 @@ void Space::process(const float *in_l, const float *in_r, float *out_l, float *o
                               step_r, steps);
         }
         diffuser_at_ += uint32_t(steps);
+        if (settings_.freeze) for (int i = 0; i < steps; i++) step_l[i] = step_r[i] = 0.0f;
         uint32_t back[kLines];
         float frac[kLines], gain[kLines];
         for (int i = 0; i < kLines; i++) {

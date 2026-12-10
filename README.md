@@ -21,6 +21,9 @@ It is a port of ceremony, a terminal app written in Rust, to the Sonicware SmplT
   level, pan, and sends to a shared delay and reverb.
 - **Four modulators per track:** waves, Turing machines and envelope followers, each able to move any number of the
   track's parameters.
+- **An insert per track:** a tuned chime, a second playhead drifting out of phase, dust, or a window held as a tone.
+- **A page to perform on:** hold pads to skip, reverse, freeze, drop out or wear down the tracks you choose, and lean in
+  for more.
 - **A delay that wears out** as it repeats (lost bits, wobble, skips, smear), and **a reverb that erodes**.
 - **Dice:** re-roll a track, all eight, or just the four knobs in front of you, with undo.
 - **Sixteen scenes**, changing at once or on the next step, beat or bar; projects on the card; and the mix recorded to a WAV from bar line to bar line.

@@ -12,7 +12,9 @@
 #include <enaga/dsp.hpp>
 
 #include "modulation.hpp"
+#include "insert.hpp"
 #include "params.hpp"
+#include "perform.hpp"
 #include "perlin.hpp"
 #include "sample.hpp"
 #include "echo.hpp"
@@ -57,7 +59,12 @@ public:
     // ---- main context ----
     TrackShared track[kTracks];
     volatile int16_t global[kGlobalParamCount] = {};
-    volatile bool delay_freeze = false;   // the delay's FREEZE (the performance page, to come)
+    // The performance page: the pads held (a bit a PerformEffect), their pressure, which of those that read the ring
+    // was pressed last (-1 none), and the tracks that feed them (a bit a track; 0: all).
+    volatile uint32_t perform_held = 0, perform_feed = 0;
+    volatile uint8_t perform_pressure[kPerformEffects] = {};   // 0-127
+    volatile int perform_reader = -1;
+    const Perform &perform() const { return perform_; }
     volatile bool playing = false;           // the transport gate
     // The sample: set it (or null), then wait for sample_released() before freeing the one it replaces.
     void set_sample(const Sample *sample) { sample_ = sample; sample_serial_ = sample_serial_ + 1; }
@@ -114,6 +121,8 @@ private:
         int bits;
         float decimate;                      // Hz, >= 48000 off
         float level, pan, send_d, send_r;
+        int insert;                          // InsertType
+        float insert_a, insert_b, insert_mix;
     };
     struct Track {
         float index = 0;                     // playback position in the segment, frames
@@ -135,10 +144,16 @@ private:
         float level = 0, pan = 0;            // the smoothed level and pan
         bool snap = true;                    // jump the smoothers (first block, scene recall)
         Modulators mods;
+        Insert insert;
+        float twin_index = 0;                // TWIN: the second playhead
+        bool twin_idle = true;
+        int twin_fade = 0;
+        bool twin_on = false;
     };
 
     void settings_for(int t, Settings &s, const float *mod);
     void play(Track &tr, const Settings &s, float *l, float *r, int from, int to);
+    void play_twin(Track &tr, const Settings &s, float *l, float *r, int from, int to);
     void fire(int t, Track &tr, const Settings &s);
     void reset_dsp(Track &tr);
     void take_cue();
@@ -158,6 +173,8 @@ private:
     float gate_ = 0;                         // transport fade, 0-1
     float dc_[6][2] = {};                    // DC blockers: the delay and reverb sends, the master
 
+    Perform perform_;
+    float perform_push_[kPerformEffects] = {};   // the pressure, smoothed
     Echo delay_;
     Space reverb_;
 };

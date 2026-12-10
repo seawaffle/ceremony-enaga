@@ -452,3 +452,53 @@ void cer_biquad2_stereo(float *restrict l, float *restrict r, int n, const float
     state[8] = rx1; state[9] = rx2; state[10] = ry1; state[11] = ry2;
     state[12] = sx1; state[13] = sx2; state[14] = sy1; state[15] = sy2;
 }
+
+float cer_ring_write(int16_t *restrict ring, uint32_t mask, uint32_t at, const float *restrict l,
+                     const float *restrict r, int n) {
+    float peak = 0.0f;
+    for (int i = 0; i < n; i++) {
+        const uint32_t o = 2u * ((at + (uint32_t)i) & mask);
+        const float al = l[i] < 0.0f ? -l[i] : l[i], ar = r[i] < 0.0f ? -r[i] : r[i];
+        const float a = enaga_clamp(l[i], -3.9999f, 3.9999f) * 8192.0f, b = enaga_clamp(r[i], -3.9999f, 3.9999f) * 8192.0f;
+        peak = al > peak ? al : peak;
+        peak = ar > peak ? ar : peak;
+        ring[o] = (int16_t)(int)(a + (a >= 0.0f ? 0.5f : -0.5f));
+        ring[o + 1u] = (int16_t)(int)(b + (b >= 0.0f ? 0.5f : -0.5f));
+    }
+    return peak;
+}
+
+void cer_ring_read(const int16_t *restrict ring, uint32_t mask, uint32_t pos, int dir, uint32_t old_pos, int old_dir,
+                   float g0, float gstep, float *restrict out, int n) {
+    for (int i = 0; i < n; i++) {
+        const float a = (float)ring[2u * ((old_pos + (uint32_t)(old_dir * i)) & mask)];
+        const float b = (float)ring[2u * ((pos + (uint32_t)(dir * i)) & mask)];
+        out[i] = (a + (b - a) * (g0 + gstep * (float)i)) * (1.0f / 8192.0f);
+    }
+}
+
+void cer_chime(float *restrict l, float *restrict r, int n, const float *restrict a1, const float *restrict a2,
+               const float *restrict gain, float *restrict state, float dry, float wet) {
+    const float a10 = a1[0], a11 = a1[1], a12 = a1[2], a13 = a1[3];
+    const float a20 = a2[0], a21 = a2[1], a22 = a2[2], a23 = a2[3];
+    const float g0 = gain[0], g1 = gain[1], g2 = gain[2], g3 = gain[3];
+    float p0 = state[0], q0 = state[1], p1 = state[2], q1 = state[3];
+    float p2 = state[4], q2 = state[5], p3 = state[6], q3 = state[7], last = state[8];
+    for (int i = 0; i < n; i++) {
+        const float x = 0.5f * (l[i] + r[i]), e = x - last + 1e-18f;
+        last = x;
+        const float y0 = g0 * e + a10 * p0 + a20 * q0, y1 = g1 * e + a11 * p1 + a21 * q1;
+        const float y2 = g2 * e + a12 * p2 + a22 * q2, y3 = g3 * e + a13 * p3 + a23 * q3;
+        q0 = p0; p0 = y0;
+        q1 = p1; p1 = y1;
+        q2 = p2; p2 = y2;
+        q3 = p3; p3 = y3;
+        const float a = y0 + 1.3f * y1 + 0.7f * y2 + 1.3f * y3, b = y0 + 0.7f * y1 + 1.3f * y2 + 0.7f * y3;
+        const float ma = 1.0f + (a < 0.0f ? -a : a), mb = 1.0f + (b < 0.0f ? -b : b);
+        l[i] = dry * l[i] + wet * a * enaga_reciprocal(ma);
+        r[i] = dry * r[i] + wet * b * enaga_reciprocal(mb);
+    }
+    state[0] = p0; state[1] = q0; state[2] = p1; state[3] = q1;
+    state[4] = p2; state[5] = q2; state[6] = p3; state[7] = q3;
+    state[8] = last;
+}

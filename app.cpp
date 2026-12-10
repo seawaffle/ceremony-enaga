@@ -1,6 +1,6 @@
 // ceremony for Enaga: a glitch sampler. One sample, eight tracks, each playing a random segment of it as a drone
 // or as one-shots triggered by a perlin noise pattern, through crushers, overdrive and a filter, with four
-// modulators per track, twelve scenes and projects on the card. A port of ceremony (Rust, terminal) to the
+// modulators per track, sixteen scenes and projects on the card. A port of ceremony (Rust, terminal) to the
 // Enaga devices (SmplTrek, Lofi-12 XT, CyDrums); see PLAN.md for the controls.
 //
 // Two contexts (docs/api.md, "The two contexts"): everything here runs in the main context except audio(),
@@ -53,11 +53,13 @@ enum Screen {
     kPlay, kSlice, kPattern, kFilter, kColour, kMix, kMod,     // the track's
     kOverview, kProject, kSample, kFx, kMixer, kSceneList,        // the whole piece's
     kMenu, kBrowser, kBench,
+    kPerform,                                                   // F1 + F6: the pads play effects
 };
 constexpr int kTrackScreens = 7;
 constexpr int kScreenPads[kTrackScreens] = {1, 3, 5, 7, 9, 11, 13};   // the upper row, left to right
 const char *const kScreenNames[] = {"PLAY", "SLICE", "PATTERN", "FILTER", "COLOUR", "MIX", "MOD",
-                                    "OVERVIEW", "PROJECT", "SAMPLE", "FX", "MIXER", "SCENES", "FILE", "FILES", "BENCH"};
+                                    "OVERVIEW", "PROJECT", "SAMPLE", "FX", "MIXER", "SCENES", "FILE", "FILES", "BENCH",
+                                    "PERFORM"};
 
 int screen_of_pad(int pad) {
     for (int s = 0; s < kTrackScreens; s++)
@@ -98,7 +100,7 @@ constexpr ShortName kShortNames[] = {
     {"PROBABILITY", "PROB"}, {"SEG MODE", "SLICES"}, {"SEG MIN", "MIN"}, {"SEG MAX", "MAX"},
     {"DELAY LEVEL", "DELAY"}, {"REVERB LEVEL", "REVERB"}, {"DELAY TIME", "TIME"}, {"DLY FEEDBACK", "FEEDBK"},
     {"DELAY TONE", "TONE"}, {"PING PONG", "PINGPG"}, {"REVERB DECAY", "DECAY"}, {"REVERB SIZE", "SIZE"},
-    {"REVERB TONE", "TONE"}, {"REVERB RATE", "RATE"}, {"WOBBLE", "WOBBLE"}, {"AUTOPLAY", "AUTOPL"},
+    {"REVERB TONE", "TONE"}, {"REVERB RATE", "RATE"}, {"WOBBLE", "WOBBLE"}, {"AUTOPLAY", "AUTOPL"}, {"DROPOUT", "DROP"}, {"REVERSE", "REVRSE"}, {"PRESSURE", "PRESS"}, {"INSERT A", "INS A"}, {"INSERT B", "INS B"}, {"INSERT MIX", "MIX"}, {"DENSITY", "DENSE"},
 };
 const char *short_name(const char *name) {
     for (const ShortName &n : kShortNames)
@@ -238,7 +240,7 @@ public:
         case ENAGA_KEY_F2: open_page(kOverview); return;
         case ENAGA_KEY_F3: open_page(kProject); return;
         case ENAGA_KEY_F4: if (func_) take_key(); else open_page(kSample); return;
-        case ENAGA_KEY_F6: open_page(kFx); return;
+        case ENAGA_KEY_F6: open_page(func_ ? kPerform : kFx); return;
         case ENAGA_KEY_F7: open_page(kMixer); return;
         case ENAGA_KEY_F8: open_page(kSceneList); return;
         case ENAGA_KEY_F5:
@@ -323,6 +325,7 @@ public:
     void on_pad_press(int pad, int) override {
         if (text_.active() || dialog_.active() || page_ == kBench) return;
         const int screen = screen_of_pad(pad);
+        if (page_ == kPerform && screen >= 0) { perform_press(screen); return; }
         if (screen == kMod && page_ == kMod) { select_mod(mod_ + 1); return; }   // again: the next modulator
         if (screen >= 0) { open_page(Screen(screen)); return; }
         const int t = track_of_pad(pad);
@@ -333,7 +336,53 @@ public:
             return;
         }
         if (func_) { engine_.track[t].mute = !engine_.track[t].mute; return; }
+        if (page_ == kPerform) { engine_.perform_feed = engine_.perform_feed ^ (1u << t); return; }
         select_track(t);
+    }
+
+    void on_pad_release(int pad) override {
+        const int effect = screen_of_pad(pad);
+        if (effect >= 0) perform_release(effect);   // whatever page is open: an effect never outlives its press
+    }
+
+    void on_pad_pressure(int pad, int pressure) override {
+        const int effect = screen_of_pad(pad);
+        if (effect >= 0 && ((engine_.perform_held >> effect) & 1u)) engine_.perform_pressure[effect] = uint8_t(pressure);
+    }
+
+    // ---------------------------------------------------------------- the performance page
+    //
+    // The upper pads, left to right, hold PerformEffect's effects; the lower choose the tracks that feed them (none:
+    // all). Knob A is where the effect last pressed starts, B how far pressure pushes it. Of the effects that read the
+    // ring, the last pressed is heard; let go, the one held before it comes back.
+
+    static bool perform_reads(int e) { return e == kPfSkip || e == kPfReverse || e == kPfSeek || e == kPfPhase; }
+
+    void perform_press(int e) {
+        engine_.perform_pressure[e] = 0;
+        perform_order_[e] = ++perform_presses_;
+        engine_.perform_held = engine_.perform_held | (1u << e);
+        perform_pick_reader();
+        if (e != perform_shown_) { perform_shown_ = e; turned_ms_[0] = 0; open_page(kPerform); }
+    }
+
+    void perform_release(int e) {
+        if (!((engine_.perform_held >> e) & 1u)) return;
+        engine_.perform_held = engine_.perform_held & ~(1u << e);
+        perform_pick_reader();
+    }
+
+    void perform_release_all() {
+        engine_.perform_held = 0;
+        engine_.perform_reader = -1;
+    }
+
+    void perform_pick_reader() {
+        int reader = -1;
+        for (int e = 0; e < kPerformEffects; e++)
+            if (((engine_.perform_held >> e) & 1u) && perform_reads(e) && (reader < 0 || perform_order_[e] > perform_order_[reader]))
+                reader = e;
+        engine_.perform_reader = reader;
     }
 
     // ---------------------------------------------------------------- drawing
@@ -368,6 +417,7 @@ public:
                 enaga::ui::hint_line(canvas, "OK: OPEN  CLR: BACK");
                 break;
             case kBench: draw_bench(canvas); break;
+            case kPerform: draw_perform(canvas); break;
             }
         }
         draw_glitch(canvas);
@@ -387,7 +437,7 @@ private:
         switch (page_) {
         case kMod: return &mod_page_;
         case kMixer: return &mixer_page_;
-        case kOverview: case kProject: case kSample: case kFx: case kSlice: return &global_page_;
+        case kOverview: case kProject: case kSample: case kFx: case kSlice: case kPerform: return &global_page_;
         case kMenu: case kBrowser: case kSceneList: case kBench: return nullptr;
         default: return &knobs_;
         }
@@ -395,16 +445,22 @@ private:
 
     void open_page(Page page) {
         if (page != page_) for (uint32_t &t : turned_ms_) t = 0;
+        if (page_ == kPerform && page != kPerform) perform_release_all();   // its pads mean something else now
         page_ = page;
         if (track_screen(page) && page != kMod && page != kSlice) {
-            for (int k = 0; k < 4; k++) {
-                const int p = kTrackKnobs[page][k];
+            static const int kInsertKnobs[4] = {kInsert, kInsertA, kInsertB, kInsertMix};
+            knob_count_ = page == kColour ? 8 : 4;
+            for (int k = 0; k < knob_count_; k++) {
+                const int p = k < 4 ? kTrackKnobs[page][k] : kInsertKnobs[k - 4];
                 knob_map_[k] = p;
                 knob_params_[k] = p < 0 ? kBlank : kTrackParams[p];
             }
-            knobs_.set(kScreenNames[page], knob_params_, 4, knob_vals_);
+            name_insert_knobs();
+            knobs_.set(kScreenNames[page], knob_params_, knob_count_, knob_vals_);
+            knobs_.show_group(0);
         } else if (current_page() == &global_page_) {
-            const int *slots = page == kFx ? kFxSlots : page == kSample || page == kSlice ? kSampleSlots
+            const int perform_slots[] = {kPerfSkip + perform_shown_, kPerfPush, -1, -1};
+            const int *slots = page == kPerform ? perform_slots : page == kFx ? kFxSlots : page == kSample || page == kSlice ? kSampleSlots
                              : page == kProject ? kProjectSlots : kOverviewSlots;
             global_count_ = page == kFx ? int(sizeof kFxSlots / sizeof kFxSlots[0])
                           : page == kProject ? int(sizeof kProjectSlots / sizeof kProjectSlots[0]) : 4;
@@ -419,11 +475,27 @@ private:
         refresh_page();
     }
 
+    // COLOUR's second set: what its knobs are depends on the type in the slot.
+    void name_insert_knobs() {
+        if (page_ != kColour) return;
+        const int type = engine_.track[track_].values[kInsert];
+        knob_params_[5] = insert_param(type, kInsertA);
+        knob_params_[6] = insert_param(type, kInsertB);
+        knob_params_[7] = type == kInsertOff ? kBlank : kTrackParams[kInsertMix];
+    }
+
+    // A track parameter's name as a modulator's destination: the insert's knobs go by what they are in the slot's type.
+    const char *target_name(int p) const {
+        const int type = engine_.track[track_].values[kInsert];
+        return (p == kInsertA || p == kInsertB) && type != kInsertOff ? insert_param(type, p).name : kTrackParams[p].name;
+    }
+
     // Reloads the current page's values from the engine (after a track switch, a scene, a randomize). The pages
     // keep pointing at the same value arrays, so they keep their group.
     void refresh_page() {
         if (current_page() == &knobs_) {
-            for (int k = 0; k < 4; k++) knob_vals_[k] = knob_map_[k] < 0 ? 0 : engine_.track[track_].values[knob_map_[k]];
+            name_insert_knobs();
+            for (int k = 0; k < knob_count_; k++) knob_vals_[k] = knob_map_[k] < 0 ? 0 : engine_.track[track_].values[knob_map_[k]];
             return;
         }
         if (current_page() == &global_page_) {
@@ -449,6 +521,7 @@ private:
     void page_changed(int p) {
         if (current_page() == &knobs_) {
             if (knob_map_[p] >= 0) engine_.track[track_].values[knob_map_[p]] = int16_t(knob_vals_[p]);
+            if (knob_map_[p] == kInsert) name_insert_knobs();
             return;
         }
         if (current_page() == &global_page_) {
@@ -515,7 +588,7 @@ private:
         const TrackShared &sh = engine_.track[track_];
         for (int p = 0; p < kTrackParamCount; p++) {
             if (!modulatable(p)) continue;
-            mod_params_[mod_count_] = {kTrackParams[p].name, -100, 100, 0, nullptr, format_depth};
+            mod_params_[mod_count_] = {target_name(p), -100, 100, 0, nullptr, format_depth};
             mod_map_[mod_count_] = 100 + p;
             mod_vals_[mod_count_] = sh.route[p] == mod_ ? sh.depth[p] : 0;
             mod_count_++;
@@ -1179,7 +1252,12 @@ private:
             else if (sh.values[kMode]) g = flash ? 10 : 2;       // sequence: green, flashing on triggers
             else b = sh.sounding ? 3 : 1;                       // drone: blue
             if (sh.solo) { r = 0; g = 6; b = 6; }
-            if (t == track_) { r += 4; g += 4; b += 4; }
+            if (page_ == kPerform) {   // the tracks that feed the effects, warm; with none chosen, all of them, faintly
+                const uint32_t feed = engine_.perform_feed;
+                const int glow = !feed ? 2 : (feed >> t) & 1u ? 8 : 0;
+                r = glow; g = glow / 2; b = 0;
+                if (!audible) { r = glow / 4; g = 0; }
+            } else if (t == track_) { r += 4; g += 4; b += 4; }
             int rgb[3] = {r > 10 ? 10 : r, g > 10 ? 10 : g, b > 10 ? 10 : b};
             if (rgb[0] != led_[t][0] || rgb[1] != led_[t][1] || rgb[2] != led_[t][2]) {
                 enaga::pad_led(kTrackPads[t], rgb[0], rgb[1], rgb[2]);
@@ -1201,13 +1279,16 @@ private:
         // The upper pads: the open track screen warm and bright, the others a faint glow. The F keys: the open
         // global screen's lit. (Enaga sends only the LEDs that change.)
         for (int sc = 0; sc < kTrackScreens; sc++) {
-            if (sc == page_) enaga::pad_led(kScreenPads[sc], 10, 5, 1);
+            if (page_ == kPerform) {
+                const bool held = (engine_.perform_held >> sc) & 1u;
+                enaga::pad_led(kScreenPads[sc], held ? 10 : 1, held ? 10 : 1, held ? 10 : 3);
+            } else if (sc == page_) enaga::pad_led(kScreenPads[sc], 10, 5, 1);
             else enaga::pad_led(kScreenPads[sc], 1, 1, 1);
         }
         static const int kGlobalKeys[][2] = {{ENAGA_KEY_F2, kOverview}, {ENAGA_KEY_F3, kProject}, {ENAGA_KEY_F4, kSample},
                                              {ENAGA_KEY_F6, kFx}, {ENAGA_KEY_F7, kMixer}, {ENAGA_KEY_F8, kSceneList}};
         for (const auto &k : kGlobalKeys) {
-            const bool open = page_ == k[1] || (k[1] == kProject && (page_ == kMenu || (page_ == kBrowser && browse_project_)))
+            const bool open = page_ == k[1] || (k[1] == kFx && page_ == kPerform) || (k[1] == kProject && (page_ == kMenu || (page_ == kBrowser && browse_project_)))
                               || (k[1] == kSample && page_ == kBrowser && !browse_project_);
             if (k[0] == ENAGA_KEY_F4 && take_.state() != Take::kIdle) {
                 const bool lit = take_.state() != Take::kArmed || (now_ / 250) % 2;
@@ -1337,7 +1418,7 @@ private:
 
     // ParamPage keeps its parameters private; the knob screens know theirs.
     int page_param_count(ParamPage &page) const {
-        if (&page == &knobs_) return 4;
+        if (&page == &knobs_) return knob_count_;
         if (&page == &global_page_) return global_count_;
         if (&page == &mod_page_) return mod_count_;
         return kMixerCount;
@@ -1351,8 +1432,9 @@ private:
 
     void track_knob_strip(enaga::Canvas &canvas) {
         int effective[4];
+        const int first = knobs_.group() * 4;
         for (int k = 0; k < 4; k++)
-            effective[k] = knob_map_[k] < 0 ? 0 : engine_.track[track_].effective[knob_map_[k]];
+            effective[k] = knob_map_[first + k] < 0 ? 0 : engine_.track[track_].effective[knob_map_[first + k]];
         draw_knob_strip(canvas, knobs_, effective);
     }
 
@@ -1815,7 +1897,9 @@ private:
     // sample-rate reducer, and the tone's tilt.
     void draw_colour(enaga::Canvas &canvas) {
         draw_header(canvas, true);
+        draw_group_dots(canvas, knobs_, 58);
         const TrackShared &sh = engine_.track[track_];
+        if (knobs_.group() == 1) { draw_insert(canvas, sh); return; }
         const int bits = sh.effective[kBits];
         const float drive = float(sh.effective[kDrive]) * 0.01f, tone = float(sh.effective[kTone]) * 0.01f;
         // The transfer curve in a 62-pixel square.
@@ -1868,6 +1952,84 @@ private:
         }
         gfx::tiny(canvas, rx + 2, ty + th + 3, "DARK", 5);
         gfx::tiny(canvas, rx + rw - gfx::tiny_width("BRIGHT") - 1, ty + th + 3, "BRIGHT", 5);
+        track_knob_strip(canvas);
+    }
+
+    // COLOUR's second set, the insert: its type large, and a picture of what it does, from its knobs after modulation.
+    void draw_insert(enaga::Canvas &canvas, const TrackShared &sh) {
+        const int type = sh.values[kInsert];
+        const float a = float(sh.effective[kInsertA]) * 0.01f, b = float(sh.effective[kInsertB]) * 0.01f;
+        const float mix = float(sh.effective[kInsertMix]) * 0.01f;
+        const int top = kStageTop + 3, y0 = top + 14, h = 58, mid = y0 + h / 2;
+        canvas.text(0, top, kTrackParams[kInsert].labels[type], type == kInsertOff ? 6 : 15);
+        if (type != kInsertOff) {   // A and B as they are now, at the right
+            char text[16];
+            Line now;
+            insert_param(type, kInsertA).format(sh.effective[kInsertA], text);
+            now.add(text).add("  ");
+            const enaga::ui::Param pb = insert_param(type, kInsertB);
+            if (pb.format) pb.format(sh.effective[kInsertB], text);
+            else Line().number(sh.effective[kInsertB]).add('%').copy_to(text, sizeof text);
+            now.add(text);
+            gfx::tiny(canvas, 127 - gfx::tiny_width(now), top + 1, now, 9);
+        }
+        const int lit = 5 + int(mix * 10.0f);
+        const float loud = clamp01(enaga::dsp::sqrt(sh.peak));
+        switch (type) {
+        case kInsertChime: {   // the bar's four modes on a log axis, each a stem as tall as it is loud, its ring trailing
+            static const float kRatio[Insert::kPartials] = {1.0f, 2.756f, 5.404f, 8.933f}, kTall[Insert::kPartials] = {1.0f, 0.75f, 0.55f, 0.4f};
+            gfx::dots(canvas, 0, y0 + h, 128, 4, 3);
+            const float ring = chime_ring_s(b);
+            for (int p = 0; p < Insert::kPartials; p++) {
+                const float hz = chime_hz(a) * kRatio[p];
+                if (hz >= 16000.0f) continue;
+                const int x = int(enaga::dsp::log2(hz * (1.0f / 100.0f)) * (110.0f / 7.35f)), tall = int(kTall[p] * float(h - 4) * (0.6f + 0.4f * loud));
+                const int trail = 2 + int(ring * 6.0f / float(p + 1));
+                for (int d = trail; d > 0; d--) {
+                    const int g = lit * (trail - d) / (2 * trail), up = tall * (trail - d) / trail;
+                    if (g > 0) for (int y = y0 + h - up; y < y0 + h; y += 2) gfx::brighten(canvas, x + d, y, g);
+                }
+                gfx::vline(canvas, x, y0 + h - tall, tall, lit);
+                gfx::round_rect(canvas, x - 1, y0 + h - tall - 3, 3, 3, 15);
+            }
+            break;
+        }
+        case kInsertTwin: {    // two combs, the second a little finer: where they meet and part is the phasing
+            const float gap = 6.0f, twin_gap = gap / (1.0f + 4.0f * twin_drift(a));
+            const int apart = int(b * 8.0f);
+            for (float x = 0; x < 128.0f; x += gap) gfx::vline(canvas, int(x), y0 + 8 - apart, 26, 9);
+            for (float x = 0; x < 128.0f; x += twin_gap) gfx::vline(canvas, int(x), y0 + 24 + apart, 26, lit);
+            break;
+        }
+        case kInsertDust: {    // specks, as many as fall in a second, about a line as loud as the track
+            gfx::dots(canvas, 0, mid, 128, 3, 3);
+            const int specks = 10 + int(dust_rate(a));
+            const uint32_t beat = now_ / 90;
+            const float reach = 3.0f + loud * float(h / 2 - 4);
+            for (int k = 0; k < specks && k < 240; k++) {
+                const uint32_t r = gfx::hash(beat * 251u + uint32_t(k) * 7919u);
+                const float u = float((r >> 8) & 255u) * (1.0f / 255.0f), off = u * u * reach;
+                const int x = int(r & 127u), y = mid + int((r >> 20) & 1u ? off : -off), g = 3 + int(float((r >> 24) & 15u) * float(lit) * (1.0f / 15.0f));
+                canvas.pixel(x, y, g);
+                if (b < 0.4f) { canvas.pixel(x + 1, y, g / 2); canvas.pixel(x, y + 1, g / 2); }   // dull ones are fat
+            }
+            break;
+        }
+        case kInsertTone: {    // the window, over and over: its hump as wide as it is long
+            const float window = 48000.0f / tone_hz(a) * (128.0f / 4800.0f);      // the stage is 100 ms
+            for (int x = 0; x < 128; x++) {
+                const float phase = float(x) / window, part = phase - float(int(phase));
+                const float hump = 4.0f * part * (1.0f - part);
+                const int half = int((0.25f + 0.75f * loud) * hump * float(h / 2 - 2));
+                gfx::vline(canvas, x, mid - half, 2 * half + 1, int(phase) == 0 ? 15 : lit - 2);
+            }
+            break;
+        }
+        default:
+            gfx::dither(canvas, 0, y0, 128, h, 0.08f, 3);
+            gfx::tiny(canvas, (128 - gfx::tiny_width("KNOB A: CHOOSE AN INSERT")) / 2, mid - 2, "KNOB A: CHOOSE AN INSERT", 8);
+            break;
+        }
         track_knob_strip(canvas);
     }
 
@@ -1966,7 +2128,7 @@ private:
         for (int p = 0; p < kTrackParamCount && n < 8; p++) {
             if (sh.route[p] != mod_ || !modulatable(p)) continue;
             const int x = (n % 2) * 64, y = top + 44 + (n / 2) * 8;
-            gfx::tiny(canvas, x, y, short_name(kTrackParams[p].name), 10);
+            gfx::tiny(canvas, x, y, short_name(target_name(p)), 10);
             const int bx = x + 30, bw = 30, c = bx + bw / 2;
             gfx::dots(canvas, bx, y + 2, bw, 2, 3);
             canvas.pixel(c, y + 1, 6);
@@ -2215,6 +2377,66 @@ private:
 
     // MIXER: eight strips and the master: level as a fader, the meter beside it, pan beneath, mute and solo; the
     // strips the knobs hold now framed.
+    // PERFORM: what the pads do, over a picture of the ring: its last 2.7 s, now at the right, with where each side is
+    // being read. The upper cells are the upper pads, each filled to its effect's amount; the lower the tracks.
+    void draw_perform(enaga::Canvas &canvas) {
+        draw_header(canvas, false);
+        const uint32_t held = engine_.perform_held, feed = engine_.perform_feed;
+        static const char *const kCells[kPerformEffects] = {"SKIP", "REV", "DROP", "FRZ", "SEEK", "PHAS", "AGE"};
+        const int top = kStageTop + 1;
+        for (int e = 0; e < kPerformEffects; e++) {
+            const int x = e * 18 + 1, w = 17, h = 20;
+            const bool on = (held >> e) & 1u;
+            float amount = float(engine_.global[kPerfSkip + e]) * 0.01f;
+            if (on) amount = clamp01(amount + float(engine_.perform_pressure[e]) * float(engine_.global[kPerfPush]) * (0.01f / 127.0f));
+            if (on) gfx::round_rect(canvas, x, top, w, h, 13);
+            else gfx::round_frame(canvas, x, top, w, h, e == perform_shown_ ? 10 : 4);
+            gfx::tiny(canvas, x + 1 + (w - 1 - gfx::tiny_width(kCells[e])) / 2, top + 4, kCells[e], on ? 0 : e == perform_shown_ ? 15 : 9);
+            gfx::dots(canvas, x + 2, top + 14, w - 4, 2, on ? 8 : 3);
+            gfx::hline(canvas, x + 2, top + 14, int(amount * float(w - 4) + 0.5f), on ? 0 : 8);
+        }
+        const Perform &p = engine_.perform();
+        const int wave = top + 25, height = 32, mid = wave + height / 2;
+        const uint32_t at = p.at;
+        const bool loops = engine_.perform_reader == kPfSkip || engine_.perform_reader == kPfPhase;
+        for (int x = 0; x < Perform::kCells; x++) {   // cell `at` is the one being written
+            const uint32_t cell = ((at >> 10) + 1u + uint32_t(x)) & uint32_t(Perform::kCells - 1);
+            const int half = int(clamp01(enaga::dsp::sqrt(float(p.peaks[cell]) * (1.0f / 255.0f))) * float(height / 2 - 1));
+            gfx::vline(canvas, x, mid - half, 2 * half + 1, loops ? 5 : 7);
+        }
+        gfx::vline(canvas, 127, wave, height, 4);
+        if (p.reading) {
+            for (int side = 0; side < 2; side++) {   // the left above, the right below
+                const int x = 127 - int((at - p.head[side]) >> 10);
+                if (x >= 0) gfx::vline(canvas, x, side ? mid : wave, height / 2, 15);
+            }
+        }
+        // AGE wears the picture as it wears the mix: rows fall out of it.
+        const int lost = int(p.wear * 12.0f);
+        for (int k = 0; k < lost; k++) gfx::hline(canvas, 0, wave + int(gfx::hash(uint32_t(k) + 77u) % uint32_t(height)), 128, 0);
+        const int lanes = wave + height + 5;
+        for (int t = 0; t < kTracks; t++) {
+            const int x = t * 16;
+            const bool fed = !feed || ((feed >> t) & 1u), chosen = feed && fed;
+            if (chosen) gfx::round_rect(canvas, x, lanes, 15, 11, 13);
+            else gfx::round_frame(canvas, x, lanes, 15, 11, fed ? 6 : 2);
+            gfx::tiny(canvas, x + 6, lanes + 3, Line().number(t + 1), chosen ? 0 : fed ? 10 : 4);
+        }
+        draw_knob_strip(canvas, global_page_);
+        if ((held >> perform_shown_) & 1u) {   // in the empty cells: where pressure has taken it
+            const enaga::ui::Param &param = kGlobalParams[kPerfSkip + perform_shown_];
+            const int push = int(engine_.perform_pressure[perform_shown_]) * engine_.global[kPerfPush] / 127;
+            int v = engine_.global[kPerfSkip + perform_shown_] + push;
+            if (v > param.max) v = param.max;
+            char now[16];
+            if (param.format) param.format(v, now);
+            else Line().number(v).add('%').copy_to(now, sizeof now);
+            canvas.rect(64, kStripTop, 64, 32, 0);
+            gfx::tiny(canvas, 68, kStripTop + 2, "NOW", 7);
+            canvas.text(68, kStripTop + 9, now, 15);
+        }
+    }
+
     void draw_mixer(enaga::Canvas &canvas) {
         draw_header(canvas, false);
         draw_group_dots(canvas, mixer_page_, 46);
@@ -2320,8 +2542,9 @@ private:
     uint32_t now_ = 0;
 
     ParamPage knobs_, global_page_, mod_page_, mixer_page_;
-    enaga::ui::Param knob_params_[4];
-    int knob_vals_[4] = {}, knob_map_[4] = {-1, -1, -1, -1};
+    static constexpr int kKnobMax = 8;       // COLOUR has two sets, the others one
+    enaga::ui::Param knob_params_[kKnobMax];
+    int knob_vals_[kKnobMax] = {}, knob_map_[kKnobMax] = {-1, -1, -1, -1, -1, -1, -1, -1}, knob_count_ = 4;
     RollEntry roll_[kRollMax];   // what the last roll changed, as it was
     int roll_count_ = 0;
     // BENCH
@@ -2380,6 +2603,8 @@ private:
     int step_led_[kScenes] = {};             // the STEP LEDs as last sent (-1: not yet)
     int play_led_ = -1;
     int tempo_set_ = -1;
+    int perform_shown_ = kPfSkip;                   // whose amount knob A sets
+    uint32_t perform_order_[kPerformEffects] = {}, perform_presses_ = 0;
     float meter_[kTracks + 1] = {}, hold_[kTracks + 1] = {};
     uint32_t hold_ms_[kTracks + 1] = {};
     int8_t scope_[128] = {};

@@ -89,6 +89,19 @@ void cer_space_mix(const float *lines, int size, uint32_t mask, uint32_t at, con
 void cer_space_write(float *lines, int size, uint32_t mask, uint32_t at, const float *h, int stride, const float *gain,
                      const float *in_l, const float *in_r, float *state, float coeff, float erode_levels, int n);
 
+// The performance effects' ring (perform.cpp): L R pairs of int16, x 8192. Writes a block from frame `at`, clamped and
+// rounded; returns its largest magnitude.
+float cer_ring_write(int16_t *ring, uint32_t mask, uint32_t at, const float *l, const float *r, int n);
+// Reads one side (`ring` + 0 or 1) from frame pos stepping dir (+-1), crossfaded from old_pos by a gain g0 + gstep i.
+void cer_ring_read(const int16_t *ring, uint32_t mask, uint32_t pos, int dir, uint32_t old_pos, int old_dir, float g0,
+                   float gstep, float *out, int n);
+
+// The CHIME insert (insert.cpp): four resonators (a1, a2, gain each) struck by the change in the mid of l and r, spread
+// a little across the sides, softly limited. state: y1 y2 each, then the last input. l, r become dry x themselves +
+// wet x that.
+void cer_chime(float *l, float *r, int n, const float *a1, const float *a2, const float *gain, float *state, float dry,
+               float wet);
+
 #ifdef __cplusplus
 }
 #endif

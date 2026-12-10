@@ -42,10 +42,12 @@ void Engine::init() {
             table[i] = int16_t(floor_int(y * 32767.0f + 0.5f));
         }
     }
+    perform_.init();
     delay_.init();
     reverb_.init();
     for (int t = 0; t < kTracks; t++) {
         tracks_[t].mods.reset(uint32_t(42 + t) * 2654435761u);
+        tracks_[t].insert.init(uint32_t(42 + t) * 2246822519u);
         for (int p = 0; p < kTrackParamCount; p++) {
             track[t].values[p] = int16_t(kTrackParams[p].initial);
             track[t].route[p] = -1;
@@ -128,6 +130,10 @@ void Engine::settings_for(int t, Settings &s, const float *mod) {
     s.pan = v[kPan] * 0.01f;
     s.send_d = v[kDelaySend] * 0.01f;
     s.send_r = v[kReverbSend] * 0.01f;
+    s.insert = int(v[kInsert]);
+    s.insert_a = v[kInsertA] * 0.01f;
+    s.insert_b = v[kInsertB] * 0.01f;
+    s.insert_mix = v[kInsertMix] * 0.01f;
 }
 
 float Engine::sweep(int t, uint32_t start, uint32_t end) const {
@@ -195,6 +201,34 @@ void Engine::play(Track &tr, const Settings &s, float *l, float *r, int from, in
     }
 }
 
+// The TWIN insert: the segment again from a playhead of its own, a little faster (DRIFT), so it slides out of step with
+// the first and, over a loop, back in. WIDTH parts them, the first to the left and the twin to the right.
+void Engine::play_twin(Track &tr, const Settings &s, float *l, float *r, int from, int to) {
+    if (s.insert != kInsertTwin || to <= from) return;
+    float tl[kBlock], tr_[kBlock];
+    const float index = tr.index;
+    const bool idle = tr.idle;
+    const int fade = tr.fade;
+    tr.index = tr.twin_index;
+    tr.idle = tr.twin_idle;
+    tr.fade = tr.twin_fade;
+    Settings twin = s;
+    twin.rate = s.rate * (1.0f + twin_drift(s.insert_a));
+    play(tr, twin, tl, tr_, from, to);
+    tr.twin_index = tr.index;
+    tr.twin_idle = tr.idle;
+    tr.twin_fade = tr.fade;
+    tr.index = index;
+    tr.idle = idle;
+    tr.fade = fade;
+    const float apart = 1.0f - s.insert_b, mix = s.insert_mix;
+    const float own_l = 1.0f - 0.3f * mix, own_r = own_l * (1.0f - mix + mix * apart), other_l = mix * apart;
+    for (int i = from; i < to; i++) {
+        l[i] = own_l * l[i] + other_l * tl[i];
+        r[i] = own_r * r[i] + mix * tr_[i];
+    }
+}
+
 void Engine::fire(int t, Track &tr, const Settings &s) {
     tr.step = (tr.step + 1) % kSteps;    // a pattern starting over (-1) plays its first step
     PerlinGrid *grid = track[t].grid;
@@ -203,6 +237,9 @@ void Engine::fire(int t, Track &tr, const Settings &s) {
     tr.index = s.rate >= 0 || len == 0 ? 0.0f : float(len) - 1.0f;
     tr.idle = false;
     reset_dsp(tr);
+    tr.twin_index = tr.index;
+    tr.twin_idle = false;
+    tr.twin_fade = tr.fade;
     tr.mods.trigger();
     track[t].triggers = track[t].triggers + 1;
 }
@@ -277,6 +314,10 @@ void Engine::render(const float *, float *out, uint32_t frames) {
     for (int t = 0; t < kTracks; t++) any_solo = any_solo || track[t].solo;
 
     float mix_l[kBlock] = {}, mix_r[kBlock] = {};
+    // The performance effects' bus: the mix itself while every track feeds them.
+    const uint32_t feed = perform_feed;
+    float feed_l[kBlock], feed_r[kBlock];
+    for (int i = 0; i < n && feed; i++) feed_l[i] = feed_r[i] = 0;
     float del_l[kBlock] = {}, del_r[kBlock] = {}, rev_l[kBlock] = {}, rev_r[kBlock] = {};
     float rms[kTracks];
 
@@ -307,6 +348,8 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.idle = true;
             tr.step = -1;
             tr.fade = kFadeFrames;
+            tr.twin_on = false;
+            tr.insert.recatch();
         }
         if (from_top) {
             tr.index = 0;
@@ -315,6 +358,8 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.pending = -1;
             reset_dsp(tr);
             tr.mods.restart();
+            tr.insert.reset();
+            tr.twin_on = false;
         }
         if (sample) {   // keep a stale segment inside a new sample
             if (tr.end > sample->frames) tr.end = sample->frames;
@@ -345,6 +390,7 @@ void Engine::render(const float *, float *out, uint32_t frames) {
         if (tr.mode != int(s.sequence)) {
             tr.mode = int(s.sequence);
             tr.index = 0;
+            tr.twin_on = false;
             tr.idle = s.sequence;
         }
         if (s.wx != tr.wx || s.wy != tr.wy) {   // a new window starts its pattern over
@@ -380,16 +426,27 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.pending = -1;
         }
 
+        if (s.insert == kInsertTwin && !tr.twin_on) {   // it sets out from where the first is
+            tr.twin_index = tr.index;
+            tr.twin_idle = tr.idle;
+            tr.twin_fade = tr.fade;
+        }
+        tr.twin_on = s.insert == kInsertTwin;
+
         float l[kBlock], r[kBlock];
         int at = 0;
         for (int e = 0; e < event_count; e++) {
             play(tr, s, l, r, at, events[e]);
+            play_twin(tr, s, l, r, at, events[e]);
             at = events[e];
             fire(t, tr, s);
         }
         if (!(s.sequence && tr.idle)) trail_[trail_count_ % kTrailBlocks][t] = tr.start + uint32_t(tr.index > 0 ? tr.index : 0);
         play(tr, s, l, r, at, n);
+        play_twin(tr, s, l, r, at, n);
+        if (s.insert != kInsertOff) tr.insert.before(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
         colour(tr, s, l, r, n);
+        if (s.insert == kInsertChime) tr.insert.after(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
 
         // Level and pan: smoothed per block (20 ms), ramped across it.
         const float a = tr.snap ? 0.0f : 0.9355f;   // exp(-1 / (0.02 s x 750 blocks a second))
@@ -407,7 +464,9 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             enaga::usb::send(t + 1, stereo, uint32_t(n));
         }
         float peak = 0;
-        const float sum = cer_mix(l, r, n, &tr.gain_l, &tr.gain_r, step_l, step_r, s.send_d, s.send_r, mix_l, mix_r,
+        const bool fed = (feed >> t) & 1u;
+        const float sum = cer_mix(l, r, n, &tr.gain_l, &tr.gain_r, step_l, step_r, s.send_d, s.send_r,
+                                  fed ? feed_l : mix_l, fed ? feed_r : mix_r,
                                   del_l, del_r, rev_l, rev_r, &peak);
         rms[t] = square_root(sum * 0.5f * inv_n);
         sh.peak = peak;
@@ -418,6 +477,27 @@ void Engine::render(const float *, float *out, uint32_t frames) {
     }
     trail_count_ = trail_count_ + 1;
     for (int t = 0; t < kTracks; t++) rms_[t] = rms[t];
+
+    bool freeze;
+    float frozen_wear;   // FREEZE: how much more than its own WEAR eats the loop, and ERODE the reverb
+    // The performance effects, before the delay and reverb return: a skip cuts up the tracks, not their echoes.
+    const uint32_t held = perform_held;
+    {
+        Perform::Settings ps;
+        ps.held = held;
+        ps.reader = perform_reader;
+        ps.beat = frames_per_tick * 96.0f;
+        const float reach = float(global[kPerfPush]) * (0.01f / 127.0f);
+        for (int e = 0; e < kPerformEffects; e++) {
+            const bool on = (held >> e) & 1u;
+            perform_push_[e] = on ? perform_push_[e] + 0.05f * (float(perform_pressure[e]) * reach - perform_push_[e]) : 0.0f;
+            ps.amount[e] = clamp(float(global[kPerfSkip + e]) * 0.01f + perform_push_[e], 0.0f, 1.0f);
+        }
+        perform_.process(feed ? feed_l : mix_l, feed ? feed_r : mix_r, n, ps);
+        freeze = (held >> kPfFreeze) & 1u;
+        frozen_wear = ps.amount[kPfFreeze];
+    }
+    if (feed) for (int i = 0; i < n; i++) { mix_l[i] += feed_l[i]; mix_r[i] += feed_r[i]; }
 
     // The shared delay and reverb.
     {
@@ -432,7 +512,11 @@ void Engine::render(const float *, float *out, uint32_t frames) {
         es.wobble = float(global[kDelayWobble]) * 0.01f;
         es.skip = float(global[kDelaySkip]) * 0.01f;
         es.smear = float(global[kDelaySmear]) * 0.01f;
-        es.freeze = delay_freeze;
+        es.freeze = freeze;
+        if (freeze) {
+            es.loss = clamp(es.loss + 0.5f * frozen_wear, 0.0f, 1.0f);
+            es.skip = clamp(es.skip + 0.6f * frozen_wear, 0.0f, 1.0f);
+        }
         delay_.set(es);
     }
     {
@@ -443,6 +527,8 @@ void Engine::render(const float *, float *out, uint32_t frames) {
         rs.rate = reverb_rate_hz(global[kReverbRate]);
         rs.erode = float(global[kReverbErode]) * 0.01f;
         rs.hold = float(global[kReverbHold]) * 0.01f;
+        rs.freeze = freeze;
+        if (freeze) rs.erode = clamp(rs.erode + 0.7f * frozen_wear, 0.0f, 1.0f);
         reverb_.set(rs);
     }
     const float delay_return = float(global[kDelayReturn]) * 0.01f;

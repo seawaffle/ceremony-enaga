@@ -29,7 +29,7 @@ TOP_PADS = [1, 3, 5, 7, 9, 11, 13]          # the upper row, left to right
 TRACK_PADS = [0, 2, 4, 6, 8, 10, 12, 14]    # the lower row
 
 # (name, [actions]): ("key", name) | ("down", name) | ("up", name) | ("pad", n) | ("turn", (knob, detents))
-# | ("ms", n)
+# | ("ms", n) | ("hold", pad, -1 lets go) | ("lean", (pad, pressure))
 SHOTS = [
     ("project", [("key", "F3")]),
     ("settings", [("key", "SELR"), ("turn", (0, -1)), ("ms", 1500)]),
@@ -41,6 +41,7 @@ SHOTS = [
     ("pattern", [("pad", 5)]),
     ("filter", [("pad", 7), ("turn", (1, -6)), ("turn", (2, 10))]),
     ("colour", [("pad", 9), ("turn", (1, -8)), ("turn", (2, 12))]),
+    ("insert", [("key", "SELR"), ("turn", (0, 1)), ("turn", (3, 20)), ("ms", 1500)]),
     ("mix", [("pad", 11), ("turn", (1, 6)), ("turn", (2, 8)), ("turn", (3, 5))]),
     ("mod", [("pad", 13), ("key", "SELR"), ("key", "SELR"), ("turn", (1, 10)), ("turn", (2, -6)), ("ms", 1500)]),
     ("sample", [("key", "F4")]),
@@ -48,7 +49,9 @@ SHOTS = [
     ("fx-wear", [("key", "SELR"), ("turn", (0, 40)), ("turn", (1, 35)), ("turn", (2, 30)), ("turn", (3, 45))]),
     ("fx-reverb", [("key", "SELR"), ("turn", (1, 20)), ("turn", (3, -30))]),
     ("fx-grain", [("key", "SELR"), ("turn", (0, 45)), ("turn", (1, 70))]),
-    ("mixer", [("key", "F7"), ("pad", 4), ("down", "F1"), ("pad", 6), ("up", "F1")]),
+    ("perform", [("down", "F1"), ("key", "F6"), ("up", "F1"), ("pad", 2), ("pad", 8), ("hold", 1), ("lean", (1, 60)),
+                 ("ms", 900)]),
+    ("mixer", [("hold", -1), ("key", "F7"), ("pad", 4), ("down", "F1"), ("pad", 6), ("up", "F1")]),
     ("scenes", [("down", "F1"), ("key", "STEP1"), ("key", "STEP3"), ("up", "F1"), ("pad", 0), ("key", "OK"),
                 ("down", "F1"), ("key", "STEP14"), ("key", "STEP16"), ("up", "F1"), ("key", "F8"), ("key", "STEP1"),
                 ("ms", 400)]),
@@ -96,6 +99,14 @@ def main():
                     ms(60)
                     port.pad(arg, 0)       # pad() only presses: velocity 0 lets go
                     ms(100)
+                elif kind == "hold":          # a pad, until ("hold", -1)
+                    if arg >= 0:
+                        port.pad(arg)
+                    else:
+                        port.release()
+                    ms(200)
+                elif kind == "lean":
+                    port.pressure(*arg)
                 elif kind == "down":
                     emu.key(KEY[arg], True); ms(40)
                 elif kind == "up":

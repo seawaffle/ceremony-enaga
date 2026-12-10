@@ -1,5 +1,8 @@
 #include "params.hpp"
 
+#include "insert.hpp"
+#include "perform.hpp"
+
 #include <enaga/dsp.hpp>
 
 namespace ceremony {
@@ -71,6 +74,7 @@ const char *const kRanges[] = {"BI", "UNI"};
 const char *const kScales[] = {"OFF", "CHROM", "MAJOR", "MINOR", "PMAJ", "PMIN"};
 const char *const kSegModes[] = {"REL", "ABS"};
 const char *const kOffOn[] = {"OFF", "ON"};
+const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TONE"};
 
 }  // namespace
 
@@ -102,6 +106,20 @@ float delay_time_s(int v, float bpm) {
     return 0.01f * float(v - kDelaySynced + 1);
 }
 
+
+namespace {
+const char *beats_name(float beats) {
+    return beats >= 2.0f ? "1/2" : beats >= 1.0f ? "1/4" : beats >= 0.5f ? "1/8" : beats >= 0.25f ? "1/16" : "1/32";
+}
+void fmt_perf_skip(int v, char *out) {        // "1/8", then the tone's pitch: "110HZ"
+    float hz;
+    const float beats = Perform::skip_beats(float(v) * 0.01f, &hz);
+    if (beats > 0) Line(beats_name(beats)).copy_to(out, 13);
+    else Line().number(int(hz + 0.5f)).add("HZ").copy_to(out, 13);
+}
+void fmt_perf_reverse(int v, char *out) { Line(beats_name(Perform::reverse_beats(float(v) * 0.01f))).copy_to(out, 13); }
+void fmt_perf_seek(int v, char *out) { Line(beats_name(Perform::seek_beats(float(v) * 0.01f))).copy_to(out, 13); }
+}  // namespace
 
 // The segment length labels depend on the mode; the app keeps this up to date.
 int g_segment_mode = 0;
@@ -135,7 +153,44 @@ const Param kTrackParams[kTrackParamCount] = {
     {"TONE", 0, 100, 50, nullptr, nullptr, "%"},
     {"DELAY SEND", 0, 100, 0, nullptr, nullptr, "%"},
     {"REVERB SEND", 0, 100, 0, nullptr, nullptr, "%"},
+    {"INSERT", 0, kInsertTypes - 1, 0, kInserts},
+    {"INSERT A", 0, 100, 50, nullptr, nullptr, "%"},
+    {"INSERT B", 0, 100, 50, nullptr, nullptr, "%"},
+    {"INSERT MIX", 0, 100, 50, nullptr, nullptr, "%"},
 };
+namespace {
+void fmt_note(float hz, char *out) {          // "A4"
+    static const char *const kNotes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const int note = int(12.0f * enaga::dsp::log2(hz * (1.0f / 440.0f)) + 69.5f);
+    Line(kNotes[note % 12]).number(note / 12 - 1).copy_to(out, 13);
+}
+void fmt_chime_note(int v, char *out) { fmt_note(chime_hz(float(v) * 0.01f), out); }
+void fmt_tone_note(int v, char *out) { fmt_note(tone_hz(float(v) * 0.01f), out); }
+void fmt_seconds(float s, char *out) {
+    if (s < 1.0f) Line(".").number(int(s * 10.0f + 0.5f) > 9 ? 9 : int(s * 10.0f + 0.5f)).add('S').copy_to(out, 13);
+    else Line().fixed(int(s * 10.0f + 0.5f), 1).add('S').copy_to(out, 13);
+}
+void fmt_chime_ring(int v, char *out) { fmt_seconds(chime_ring_s(float(v) * 0.01f), out); }
+void fmt_tone_hold(int v, char *out) {
+    const float s = tone_hold_s(float(v) * 0.01f);
+    if (s <= 0) Line("STAY").copy_to(out, 13);
+    else fmt_seconds(s, out);
+}
+void fmt_twin_drift(int v, char *out) { Line().fixed(int(twin_drift(float(v) * 0.01f) * 1000.0f + 0.5f), 1).add('%').copy_to(out, 13); }
+void fmt_dust_rate(int v, char *out) { Line().number(int(dust_rate(float(v) * 0.01f) + 0.5f)).add("/S").copy_to(out, 13); }
+}  // namespace
+
+enaga::ui::Param insert_param(int type, int p) {
+    static const Param kA[kInsertTypes] = {{"", 0, 0, 0}, {"NOTE", 0, 100, 50, nullptr, fmt_chime_note},
+        {"DRIFT", 0, 100, 50, nullptr, fmt_twin_drift}, {"DENSITY", 0, 100, 50, nullptr, fmt_dust_rate},
+        {"PITCH", 0, 100, 50, nullptr, fmt_tone_note}};
+    static const Param kB[kInsertTypes] = {{"", 0, 0, 0}, {"RING", 0, 100, 50, nullptr, fmt_chime_ring},
+        {"WIDTH", 0, 100, 50, nullptr, nullptr, "%"}, {"GRAIN", 0, 100, 50, nullptr, nullptr, "%"},
+        {"HOLD", 0, 100, 50, nullptr, fmt_tone_hold}};
+    const int t = type < 0 || type >= kInsertTypes ? 0 : type;
+    return p == kInsertA ? kA[t] : kB[t];
+}
+
 const char *const kTrackGroupNames[] = {"PLAY", "SEQUENCE", "FILTER", "COLOUR", "SENDS"};
 
 // 1/1 1/2 1/4 1/4D 1/8 1/8D 1/8T 1/16 1/16T
@@ -191,6 +246,14 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {"FLASH", 0, 1, 1, kOffOn},
     {"AUTOPLAY", 0, 1, 1, kOffOn},
     {"SCENES", 0, 3, 0, kQuantizeNames},
+    {"SKIP", 0, 100, 15, nullptr, fmt_perf_skip},
+    {"REVERSE", 0, 100, 25, nullptr, fmt_perf_reverse},
+    {"DROPOUT", 0, 100, 40, nullptr, nullptr, "%"},
+    {"FREEZE", 0, 100, 0, nullptr, nullptr, "%"},
+    {"SEEK", 0, 100, 30, nullptr, fmt_perf_seek},
+    {"PHASE", 0, 100, 30, nullptr, nullptr, "%"},
+    {"AGE", 0, 100, 40, nullptr, nullptr, "%"},
+    {"PRESSURE", 0, 100, 100, nullptr, nullptr, "%"},
 };
 
 }  // namespace ceremony

@@ -1,0 +1,179 @@
+// The COLOUR screen's inserts (insert.cpp, and TWIN in engine.cpp): CHIME rings at its note for its time, however long
+// and loud the track; DUST ticks as often as it says and falls quiet with the track; TONE drones at its pitch through
+// silences and catches new windows without a click; TWIN is the segment again, a little faster.
+#include <enaga/testing.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+#include "../project.hpp"
+
+using namespace enaga::testing;
+using namespace ceremony;
+
+namespace {
+
+constexpr int kBlock = ENAGA_BLOCK_FRAMES;
+constexpr double kPi = 3.14159265358979;
+
+float level_at(const std::vector<float> &x, double hz, size_t from, size_t n) {   // a sine's amplitude at hz
+    double c = 0, s = 0;
+    for (size_t i = 0; i < n; i++) {
+        const double w = 0.5 - 0.5 * std::cos(2 * kPi * double(i) / double(n)), a = 2 * kPi * hz * double(i) / 48000.0;
+        c += w * x[from + i] * std::cos(a);
+        s += w * x[from + i] * std::sin(a);
+    }
+    return float(4 * std::sqrt(c * c + s * s) / double(n));
+}
+
+float peak(const std::vector<float> &x, size_t from, size_t to) {
+    float most = 0;
+    for (size_t i = from; i < to && i < x.size(); i++) most = std::fmax(most, std::fabs(x[i]));
+    return most;
+}
+
+template <class In> std::vector<float> run(Insert &ins, int type, float a, float b, float mix, int blocks, In in) {
+    std::vector<float> out;
+    for (int k = 0; k < blocks; k++) {
+        float l[kBlock], r[kBlock];
+        for (int i = 0; i < kBlock; i++) l[i] = r[i] = in(k * kBlock + i);
+        ins.before(type, a, b, mix, l, r, kBlock);
+        ins.after(type, a, b, mix, l, r, kBlock);
+        out.insert(out.end(), l, l + kBlock);
+    }
+    return out;
+}
+
+int16_t data[96000];
+Sample sample;
+Engine engine;
+uint32_t noise_seed = 1;
+float noise() { noise_seed = noise_seed * 1664525u + 1013904223u; return float(int32_t(noise_seed)) / 2147483648.0f; }
+
+}  // namespace
+
+int main() {
+    Checks t;
+    static Insert ins;
+    t.check("init", ins.init(7));
+
+    // CHIME.
+    for (float note : {0.0f, 0.52f, 1.0f}) {
+        ins.reset();
+        const float hz = chime_hz(note);
+        const auto y = run(ins, kInsertChime, note, 0.5f, 1.0f, 1500, [](int i) { return i == 100 ? 0.8f : 0.0f; });
+        const float on = level_at(y, hz, 4800, 9600), off = level_at(y, hz * 1.03, 4800, 9600);
+        std::printf("CHIME %.1f Hz: %.4f at the note, %.4f half a semitone up, peak %.3f\n", double(hz), double(on), double(off), double(peak(y, 0, y.size())));
+        t.check("CHIME: rings at its note", on > 0.003f && (hz < 200 || off < 0.35f * on));
+        const float early = level_at(y, hz, 2400, 4800), late = level_at(y, hz, 2400 + 19200, 4800);   // 0.4 s: -30 dB of 0.8 s
+        t.check("CHIME: for its time", late < 0.05f * early && late > 0.015f * early);
+    }
+    {
+        ins.reset();
+        noise_seed = 1;
+        const auto y = run(ins, kInsertChime, 0.5f, 1.0f, 1.0f, 8000, [](int) { return 0.9f * noise(); });
+        t.check("CHIME under loud noise for 10 s: in bounds", peak(y, 0, y.size()) < 1.0f);
+        ins.reset();
+        const float hz = chime_hz(0.5f);
+        const auto z = run(ins, kInsertChime, 0.5f, 1.0f, 1.0f, 8000, [hz](int i) { return float(0.9 * std::sin(2 * kPi * double(hz) * i / 48000.0)); });
+        t.check("CHIME on its own note for 10 s: in bounds", peak(z, 0, z.size()) < 1.0f);
+        const auto dry = run(ins, kInsertChime, 0.5f, 1.0f, 0.0f, 10, [](int i) { return float(i % 64) * 0.01f; });
+        bool same = true;
+        for (int i = 0; i < 640; i++) same = same && dry[size_t(i)] == float(i % 64) * 0.01f;
+        t.check("MIX 0: the track alone", same);
+    }
+
+    // DUST: ticks counted on a steady level too low to be taken for one, then silence.
+    for (float density : {0.4f, 0.7f}) {
+        ins.reset();
+        const auto y = run(ins, kInsertDust, density, 1.0f, 1.0f, 7500, [](int) { return 0.1f; });
+        int ticks = 0;
+        for (size_t i = 1; i < y.size(); i++) ticks += std::fabs(y[i] - 0.1f) > 0.014f && std::fabs(y[i - 1] - 0.1f) <= 0.014f;
+        std::printf("DUST: %d ticks in 10 s at %.1f a second\n", ticks, double(dust_rate(density)));
+        // (one all in the right, or on another's tail, isn't counted)
+        t.check("DUST: as often as it says", float(ticks) > 5.0f * dust_rate(density) && float(ticks) < 11.0f * dust_rate(density));
+        const auto q = run(ins, kInsertDust, density, 1.0f, 1.0f, 750, [](int) { return 0.0f; });
+        t.check("DUST: gone with the track", peak(q, 24000, 48000) < 0.0005f);
+    }
+
+    // TONE: from half a second of sweep, then silence.
+    for (float pitch : {0.0f, 0.5f, 1.0f}) {
+        ins.reset();
+        const auto y = run(ins, kInsertTone, pitch, 1.0f, 1.0f, 3000, [](int i) { return i < 24000 ? float(0.5 * std::sin(2 * kPi * (200.0 + i * 0.01) * i / 48000.0)) : 0.0f; });
+        const size_t period = size_t(48000.0f / tone_hz(pitch) + 0.5f);
+        float off = 0;
+        for (size_t i = 60000; i < 120000; i++) off = std::fmax(off, std::fabs(y[i] - y[i + period]));
+        std::printf("TONE %.1f Hz: peak %.3f long after the track stopped, repeats to %.5f\n", double(tone_hz(pitch)), double(peak(y, 60000, 120000)), double(off));
+        t.check("TONE: a drone at its pitch, through the silence", off < 0.0005f && peak(y, 60000, 120000) > 0.1f);
+    }
+    {
+        ins.reset();
+        float most = 0;
+        const auto y = run(ins, kInsertTone, 0.6f, 0.0f, 1.0f, 6000, [](int i) { return float(0.4 * std::sin(2 * kPi * (100.0 + i * 0.001) * i / 48000.0)); });
+        for (size_t i = 1; i < y.size(); i++) most = std::fmax(most, std::fabs(y[i] - y[i - 1]));
+        std::printf("TONE: windows caught every 0.12 s from a sweep: largest step %.4f\n", double(most));
+        t.check("TONE: new windows, no clicks", most < 0.08f);
+        // STAY: the same window, until the track is told it plays something else.
+        ins.reset();
+        auto low = [](int i) { return float(0.5 * std::sin(2 * kPi * 220.0 * i / 48000.0)); };
+        auto high = [](int i) { return float(0.5 * std::sin(2 * kPi * 2200.0 * i / 48000.0)); };
+        run(ins, kInsertTone, 1.0f, 1.0f, 1.0f, 1000, low);
+        auto kept = run(ins, kInsertTone, 1.0f, 1.0f, 1.0f, 1000, high);
+        const float before = level_at(kept, 220, 40000, 12000);
+        ins.recatch();
+        kept = run(ins, kInsertTone, 1.0f, 1.0f, 1.0f, 1000, high);
+        t.check("TONE STAY: kept, then caught anew", before > 0.1f && level_at(kept, 220, 40000, 12000) < 0.02f * before);
+    }
+
+    // TWIN in the engine: a 1 kHz drone, apart: the first on the left as it was, the twin on the right, 1.5 % up.
+    for (int i = 0; i < 96000; i++) data[i] = int16_t(12000 * std::sin(2 * kPi * 1000 * i / 48000.0));
+    sample.data = data;
+    sample.frames = 96000;
+    sample.channels = 1;
+    engine.init();
+    engine.set_sample(&sample);
+    for (int k = 0; k < kTracks; k++) {
+        TrackShared &sh = engine.track[k];
+        sh.mute = k != 0;
+        sh.segment_end = 96000;
+        sh.segment_serial = sh.segment_serial + 1;
+    }
+    TrackShared &sh = engine.track[0];
+    sh.values[kMode] = 0;
+    auto render = [&](int blocks, std::vector<float> &l, std::vector<float> &r) {
+        l.clear();
+        r.clear();
+        for (int b = 0; b < blocks; b++) {
+            float out[2 * kBlock];
+            engine.render(nullptr, out, kBlock);
+            for (int i = 0; i < kBlock; i++) { l.push_back(out[2 * i]); r.push_back(out[2 * i + 1]); }
+        }
+    };
+    std::vector<float> l, r;
+    run_clock(120.0f, 0);
+    render(750, l, r);
+    const float plain = level_at(r, 1000, 24000, 24000);
+    sh.values[kInsert] = kInsertTwin;
+    sh.values[kInsertB] = 100;
+    sh.values[kInsertMix] = 100;
+    render(750, l, r);
+    std::printf("TWIN apart: left %.3f at 1000 Hz; right %.3f at 1015, %.3f at 1000 (alone %.3f)\n", double(level_at(l, 1000, 24000, 24000)),
+                double(level_at(r, 1015, 24000, 24000)), double(level_at(r, 1000, 24000, 24000)), double(plain));
+    t.check("TWIN: the first left, the twin right and faster", level_at(l, 1000, 24000, 24000) > 0.6f * plain && level_at(l, 1015, 24000, 24000) < 0.01f &&
+                                                                  level_at(r, 1015, 24000, 24000) > 0.8f * plain && level_at(r, 1000, 24000, 24000) < 0.01f);
+    // As a sequence: the twin ends too.
+    static PerlinGrid on;
+    on.generate(1, 0.1f);
+    sh.grid = &on;
+    sh.values[kThreshold] = 0;
+    sh.values[kMode] = 1;
+    sh.values[kDivision] = 2;
+    sh.segment_end = 4800;
+    sh.segment_serial = sh.segment_serial + 1;
+    run_clock(120.0f, 0);
+    render(375, l, r);
+    std::printf("TWIN on a sequence: right %.4f in the hit; after it left %.4f, right %.4f\n", double(peak(r, 1000, 4000)), double(peak(l, 8000, 23000)), double(peak(r, 8000, 23000)));
+    t.check("TWIN on a sequence: both hit and both end", peak(r, 1000, 4000) > 0.05f && peak(l, 8000, 23000) < 0.001f && peak(r, 8000, 23000) < 0.001f);
+    return t.finish();
+}
