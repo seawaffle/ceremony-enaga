@@ -1,4 +1,5 @@
 #include "params.hpp"
+#include "drift.hpp"
 
 #include "insert.hpp"
 #include "perform.hpp"
@@ -124,6 +125,12 @@ void fmt_perf_seek(int v, char *out) { Line(beats_name(Perform::seek_beats(float
 // The segment length labels depend on the mode; the app keeps this up to date.
 int g_segment_mode = 0;
 namespace {
+void fmt_drift(int v, char *out) {            // how often each track moves: "5MIN", "42S"
+    const int s = int(drift_seconds(v) + 0.5f);
+    if (v <= 0) Line("OFF").copy_to(out, 13);
+    else if (s >= 100) Line().number((s + 30) / 60).add("MIN").copy_to(out, 13);
+    else Line().number(s).add('S').copy_to(out, 13);
+}
 void fmt_segment(int v, char *out) {
     if (g_segment_mode && kSegAbsoluteMs[v] >= 1000) Line().number(kSegAbsoluteMs[v] / 1000).add('S').copy_to(out, 13);
     else if (g_segment_mode) Line().number(kSegAbsoluteMs[v]).add("MS").copy_to(out, 13);
@@ -254,6 +261,8 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {"PHASE", 0, 100, 30, nullptr, nullptr, "%"},
     {"AGE", 0, 100, 40, nullptr, nullptr, "%"},
     {"PRESSURE", 0, 100, 100, nullptr, nullptr, "%"},
+    {"DRIFT", 0, 100, 0, nullptr, fmt_drift},
+    {"STRAY", 0, 100, 25, nullptr, nullptr, "%"},
 };
 
 }  // namespace ceremony

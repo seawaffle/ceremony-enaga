@@ -109,6 +109,7 @@ void Snapshot::defaults() {
 
 void Snapshot::capture(const Engine &engine) {
     used = true;
+    const uint32_t before = engine.changes();
     for (int i = 0; i < kTracks; i++) {
         const TrackShared &sh = engine.track[i];
         TrackSnapshot &t = tracks[i];
@@ -124,6 +125,7 @@ void Snapshot::capture(const Engine &engine) {
         t.mute = sh.mute;
         t.solo = sh.solo;
     }
+    if (engine.changes() != before) capture(engine);   // a track changed under it: half of each, so again
 }
 
 uint32_t Project::write(uint8_t *out, uint32_t max) const {

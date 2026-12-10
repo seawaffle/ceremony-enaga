@@ -26,6 +26,7 @@ It is a port of ceremony, a terminal app written in Rust, to the Sonicware SmplT
   for more.
 - **A delay that wears out** as it repeats (lost bits, wobble, skips, smear), and **a reverb that erodes**.
 - **Dice:** re-roll a track, all eight, or just the four knobs in front of you, with undo.
+- **Drift:** leave it running, and the tracks wander between your scenes one at a time, rolling the dice where there is none.
 - **Sixteen scenes**, changing at once or on the next step, beat or bar; projects on the card; and the mix recorded to a WAV from bar line to bar line.
 - **Over USB**, each track on its own output.
 

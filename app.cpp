@@ -13,6 +13,7 @@
 #include <enaga/ui.hpp>
 
 #include "bench.hpp"
+#include "drift.hpp"
 #include "engine.hpp"
 #include "gfx.hpp"
 #include "project.hpp"
@@ -88,6 +89,7 @@ constexpr int kFxSlots[] = {kDelayTime, kDelayFeedback, kDelayTone, kDelayPingPo
                             kReverbSize, kReverbDecay, kReverbTone, kReverbRate,
                             kReverbErode, kReverbHold, -1, -1};   // the returns: MIXER, OUTPUT
 const char *const kFxGroups[] = {"DELAY", "WEAR", "REVERB", "GRAIN"};
+constexpr int kSceneSlots[] = {kSceneDrift, kSceneStray, -1, -1};
 constexpr int kMaxGlobalSlots = 16;
 
 const char *const kFileMenuItems[] = {"LOAD SAMPLE", "LOAD PROJECT", "SAVE PROJECT", "SAVE PROJECT AS", "BENCH"};
@@ -127,6 +129,7 @@ public:
         project_ = new Project;
         for (Snapshot &s : scenes_) s.defaults();
         for (int &led : step_led_) led = -1;
+        drift_.seed(0x51A7D3u);
 
         for (int t = 0; t < kTracks; t++) {
             mixer_params_[t] = kTrackParams[kLevel];
@@ -174,6 +177,7 @@ public:
         }
         if (old_sample_ && engine_.sample_released()) { delete[] old_sample_; old_sample_ = nullptr; }
         service_cue();
+        service_drift();
         for (int t = 0; t < kTracks; t++) regenerate_grid(t);
         if (ms - last_leds_ >= 33) { last_leds_ = ms; update_leds(); }
         const int bpm = engine_.global[kBpm];
@@ -258,8 +262,12 @@ public:
             if (page_ == kProject) { open_file_menu(); return; }
             if (page_ == kSample) { open_sample_browser(); return; }
             if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
-            if (func_) { for (int t = 0; t < kTracks; t++) randomize(t); notice_.show("ALL TRACKS RANDOMIZED"); }
-            else { randomize(track_); notice_.show("TRACK RANDOMIZED"); }
+            if (func_) {
+                drop_seeps();
+                drift_.release();   // all of it new: nothing of anyone's to keep
+                for (int t = 0; t < kTracks; t++) randomize(t);
+                notice_.show("ALL TRACKS RANDOMIZED");
+            } else { touch(track_); randomize(track_); notice_.show("TRACK RANDOMIZED"); }
             refresh_page();
             return;
         case ENAGA_KEY_LEFT:
@@ -437,8 +445,8 @@ private:
         switch (page_) {
         case kMod: return &mod_page_;
         case kMixer: return &mixer_page_;
-        case kOverview: case kProject: case kSample: case kFx: case kSlice: case kPerform: return &global_page_;
-        case kMenu: case kBrowser: case kSceneList: case kBench: return nullptr;
+        case kOverview: case kProject: case kSample: case kFx: case kSlice: case kPerform: case kSceneList: return &global_page_;
+        case kMenu: case kBrowser: case kBench: return nullptr;
         default: return &knobs_;
         }
     }
@@ -460,7 +468,7 @@ private:
             knobs_.show_group(0);
         } else if (current_page() == &global_page_) {
             const int perform_slots[] = {kPerfSkip + perform_shown_, kPerfPush, -1, -1};
-            const int *slots = page == kPerform ? perform_slots : page == kFx ? kFxSlots : page == kSample || page == kSlice ? kSampleSlots
+            const int *slots = page == kPerform ? perform_slots : page == kSceneList ? kSceneSlots : page == kFx ? kFxSlots : page == kSample || page == kSlice ? kSampleSlots
                              : page == kProject ? kProjectSlots : kOverviewSlots;
             global_count_ = page == kFx ? int(sizeof kFxSlots / sizeof kFxSlots[0])
                           : page == kProject ? int(sizeof kProjectSlots / sizeof kProjectSlots[0]) : 4;
@@ -520,6 +528,7 @@ private:
 
     void page_changed(int p) {
         if (current_page() == &knobs_) {
+            touch(track_);
             if (knob_map_[p] >= 0) engine_.track[track_].values[knob_map_[p]] = int16_t(knob_vals_[p]);
             if (knob_map_[p] == kInsert) name_insert_knobs();
             return;
@@ -527,6 +536,7 @@ private:
         if (current_page() == &global_page_) {
             const int g = global_map_[p];
             if (g < 0) return;
+            if (g == kSceneDrift && !engine_.global[g]) drift_.release();   // on: everything is free to go
             engine_.global[g] = int16_t(global_vals_[p]);
             // The segment lengths: five relative ones, eight absolute; MIN never above MAX.
             const int top = engine_.global[kSegMode] ? 7 : 4;
@@ -541,9 +551,10 @@ private:
             return;
         }
         switch (page_) {
-        case kMod: mod_changed(p); break;
+        case kMod: touch(track_); mod_changed(p); break;
         case kMixer: {
             int v = mixer_vals_[p];
+            if (p < 2 * kTracks) touch(p % kTracks);
             if (p < kTracks) engine_.track[p].values[kLevel] = int16_t(v);
             else if (p < 2 * kTracks) engine_.track[p - kTracks].values[kPan] = int16_t(v);
             else if (p == 2 * kTracks) engine_.global[kMaster] = int16_t(v);
@@ -642,6 +653,7 @@ private:
     void roll_page() {
         ParamPage *page = current_page();
         if (!page) return;
+        if (page == &knobs_ || page == &mod_page_) touch(track_);
         roll_count_ = 0;
         const int first = page->group() * 4, count = page_param_count(*page);
         for (int i = first; i < first + 4 && i < count; i++) {
@@ -690,11 +702,13 @@ private:
         }
         if (g < 0 || g == kBpm || g == kMaster || g == kDelayReturn || g == kReverbReturn) return false;
         if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize) return false;
+        if (g == kSceneDrift || g == kSceneStray) return false;
         e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];
         return true;
     }
 
     void undo_roll() {
+        for (int k = 0; k < roll_count_; k++) if (roll_[k].kind != RollKind::global) touch(roll_[k].track);
         if (!roll_count_) { notice_.show("NOTHING TO UNDO"); return; }
         for (int k = roll_count_ - 1; k >= 0; k--) {
             const RollEntry &e = roll_[k];
@@ -718,9 +732,10 @@ private:
         refresh_page();
     }
 
-    // A new segment, mode and division for track t (ceremony's randomize_segment).
-    void randomize(int t) {
-        if (!sample_.data) return;
+    // A new segment, mode and division for a track (ceremony's randomize_segment).
+    struct Roll { uint32_t start, end; int16_t mode, division; };
+    Roll roll() {
+        Roll r;
         const uint32_t frames = sample_.frames;
         uint32_t lo, hi;
         if (engine_.global[kSegMode]) {
@@ -737,11 +752,20 @@ private:
         if (hi > frames) hi = frames;
         if (lo > hi) lo = hi;
         const uint32_t size = lo + random_.next() % (hi - lo + 1);
-        const uint32_t start = frames > size ? random_.next() % (frames - size + 1) : 0;
+        r.start = frames > size ? random_.next() % (frames - size + 1) : 0;
+        r.end = r.start + size;
+        r.mode = int16_t(random_.next() & 1);
+        r.division = int16_t(random_.next() % kDivisionCount);
+        return r;
+    }
+
+    void randomize(int t) {
+        if (!sample_.data) return;
+        const Roll r = roll();
         TrackShared &sh = engine_.track[t];
-        sh.values[kMode] = int16_t(random_.next() & 1);
-        sh.values[kDivision] = int16_t(random_.next() % kDivisionCount);
-        set_segment(t, start, start + size);
+        sh.values[kMode] = r.mode;
+        sh.values[kDivision] = r.division;
+        set_segment(t, r.start, r.end);
     }
 
     void set_segment(int t, uint32_t start, uint32_t end) {
@@ -754,7 +778,8 @@ private:
     // Regenerates a track's grid when its SCALE changed, into the spare grid once the engine has let go of it.
     void regenerate_grid(int t) {
         TrackShared &sh = engine_.track[t];
-        if (cue_scene_ >= 0) return;   // the spare may be the waiting scene's, which brings its own SCALE anyway
+        // The spare may be what waits' (a scene, or a track's own change), which brings its own SCALE anyway.
+        if (cue_scene_ >= 0 || drift_.going(t) >= 0) return;
         const int scale = sh.values[kScale];
         if (scale == grid_scale_[t] || sh.grid_seen != sh.grid_serial) return;
         PerlinGrid *spare = sh.grid == grids_[t][0] ? grids_[t][1] : grids_[t][0];
@@ -835,6 +860,8 @@ private:
 
     void store_scene(int n) {
         if (n == cue_scene_) drop_cue();   // what waits is no longer what is stored
+        drop_seeps();
+        drift_.settle(n);                  // kept, so tracks held by hand may move on
         scenes_[n].capture(engine_);
         active_scene_ = n;
         notice_.show(Line("SCENE ").number(n + 1).add(" STORED"));
@@ -845,6 +872,7 @@ private:
             notice_.show(Line("SCENE ").number(n + 1).add(" IS EMPTY"));
             return;
         }
+        drop_seeps();
         const bool again = n == cue_scene_, called_off = drop_cue();
         if (again) {   // the one waiting: called off (or it has just come in)
             if (called_off) notice_.show(Line("SCENE ").number(n + 1).add(" CANCELLED"));
@@ -858,6 +886,7 @@ private:
 
     void scene_recalled(int n) {
         active_scene_ = n;
+        drift_.settle(n);
         scene_ms_ = now_ ? now_ : 1;
         refresh_page();
         notice_.show(Line("SCENE ").number(n + 1));
@@ -916,6 +945,99 @@ private:
         return true;
     }
 
+    // ---------------------------------------------------------------- drift (drift.hpp)
+    //
+    // A track on its way to another cell: what it will be is made here (the scene's track, or itself with the dice
+    // rolled), its noise grid too if the SCALE differs, then the engine changes it over when its loop comes round.
+
+    struct Seep {
+        bool armed = false;                  // handed to the engine
+        uint32_t taken = 0;                  // Engine::seeps_taken() when it was
+        int scale = 0;
+        TrackSnapshot track;
+        PerlinGrid *grid = nullptr;
+    };
+
+    void service_drift() {
+        for (int t = 0; t < kTracks; t++) {
+            if (drift_.going(t) < 0) continue;
+            Seep &p = seeps_[t];
+            if (!p.armed) arm_seep(t);
+            else if (engine_.seeps_taken(t) != p.taken) seep_taken(t);
+        }
+        // Only tracks that are heard move: one muted is as it was when it comes back.
+        bool any_solo = false;
+        uint32_t can = 0;
+        for (int t = 0; t < kTracks; t++) any_solo = any_solo || engine_.track[t].solo;
+        for (int t = 0; t < kTracks; t++)
+            if (any_solo ? engine_.track[t].solo : !engine_.track[t].mute) can |= 1u << t;
+            else if (drift_.going(t) >= 0) drop_seep(t);
+        const int drift = engine_.global[kSceneDrift];
+        if (!drift) drop_seeps();
+        if (!sample_.data || !enaga::clock::running() || cue_scene_ >= 0 || pending_project_ || bench_step_ != BenchStep::off) can = 0;
+        int t;
+        if (!drift_.step(now_, drift, engine_.global[kSceneStray], can, t)) return;
+
+        Seep &p = seeps_[t];
+        const int to = drift_.going(t);
+        if (scenes_[to].used) {
+            p.track = scenes_[to].tracks[t];
+        } else {                             // an empty cell: OK pressed on the track
+            Snapshot &now = project_->current;   // (its own place for a whole one: no room on the stack)
+            now.capture(engine_);
+            p.track = now.tracks[t];
+            const Roll r = roll();
+            p.track.values[kMode] = r.mode;
+            p.track.values[kDivision] = r.division;
+            p.track.segment_start = r.start;
+            p.track.segment_end = r.end;
+        }
+        p.track.clamp(sample_.frames);
+        p.armed = false;
+        arm_seep(t);
+    }
+
+    void arm_seep(int t) {
+        Seep &p = seeps_[t];
+        const TrackShared &sh = engine_.track[t];
+        p.grid = nullptr;
+        p.scale = p.track.values[kScale];
+        if (p.scale != grid_scale_[t]) {
+            if (sh.grid_seen != sh.grid_serial) return;   // the spare is still being let go of: the next update
+            p.grid = sh.grid == grids_[t][0] ? grids_[t][1] : grids_[t][0];
+            p.grid->generate(42 + t, float(p.scale) * 0.01f);
+        }
+        p.taken = engine_.seeps_taken(t);
+        p.armed = true;
+        engine_.seep(t, &p.track, p.grid);
+    }
+
+    // Track t has crossed.
+    void seep_taken(int t) {
+        if (seeps_[t].grid) grid_scale_[t] = seeps_[t].scale;
+        drift_.arrived(t);
+        const int cell = drift_.together();
+        active_scene_ = cell >= 0 && scenes_[cell].used ? cell : -1;
+        for (int k = 0; k < roll_count_; k++)   // CLR would put the old track's values on the new one
+            if (roll_[k].kind != RollKind::global && roll_[k].track == t) { roll_count_ = 0; break; }
+        if (t == track_ || page_ == kMixer) refresh_page();
+    }
+
+    // Track t stays where it is (or, if its loop has just come round, has crossed).
+    void drop_seep(int t) {
+        if (drift_.going(t) < 0) return;
+        engine_.unseep(t);
+        if (seeps_[t].armed && engine_.seeps_taken(t) != seeps_[t].taken) seep_taken(t);
+        drift_.stay(t);
+    }
+    void drop_seeps() { for (int t = 0; t < kTracks; t++) drop_seep(t); }
+
+    // Track t was worked on by hand: it stays put for a while.
+    void touch(int t) {
+        drop_seep(t);
+        drift_.touch(t, now_);
+    }
+
     // ---------------------------------------------------------------- bench (bench.hpp)
     //
     // A step per update(), never a wait. start: the user's project kept in RAM, the transport stopped, the bench's
@@ -941,6 +1063,7 @@ private:
         }
         if (!bench_meter_ || !bench_saved_ || !bench_project_ || !bench_data_) { bench_note_ = "NOT ENOUGH MEMORY"; return; }
         drop_cue();
+        drop_seeps();
         if (enaga::clock::running()) enaga::clock::stop();
         for (int g = 0; g < kGlobalParamCount; g++) bench_saved_->global[g] = engine_.global[g];
         bench_saved_->current.capture(engine_);
@@ -1163,6 +1286,7 @@ private:
 
     void sample_loaded() {
         drop_cue();                           // a scene of the old sample's
+        drop_seeps();
         Sample s = loader_.take();
         old_sample_ = sample_.data;           // freed once the engine has let go of it
         sample_ = s;
@@ -1178,12 +1302,14 @@ private:
             apply_snapshot(project_->current);
             for (int i = 0; i < kScenes; i++) scenes_[i] = project_->scenes[i];
             active_scene_ = project_->active_scene;
+            drift_.settle(active_scene_);
             notice_.show("PROJECT LOADED");
         } else {
             // A new sample: every track gets a random segment, as ceremony does.
             for (int t = 0; t < kTracks; t++) randomize(t);
             for (Snapshot &sc : scenes_) sc.defaults();
             active_scene_ = -1;
+            drift_.settle(-1);
             project_name_[0] = 0;
             settings_.set("NAME", "");
             if (loader_.truncated()) {   // only the start was kept: say how much of how long
@@ -1265,10 +1391,15 @@ private:
             }
         }
         for (int s = 0; s < kScenes; s++) {
-            int state = s == cue_scene_ ? (cue_blink() ? 2 : 0) : s == active_scene_ ? 2 : scenes_[s].used ? 1 : 0;
-            if (state != step_led_[s]) {
-                step_led_[s] = state;
-                enaga::step_led(s + 1, 0, state == 2 ? 10 : state == 1 ? 2 : 0);
+            int level = s == active_scene_ ? 10 : scenes_[s].used ? 2 : 0;
+            if (engine_.global[kSceneDrift]) {   // by how many tracks are there
+                level = scenes_[s].used ? 2 : 0;
+                for (int t = 0; t < kTracks; t++) level += drift_.at(t) == s;
+            }
+            if (s == cue_scene_) level = cue_blink() ? 10 : 0;
+            if (level != step_led_[s]) {
+                step_led_[s] = level;
+                enaga::step_led(s + 1, 0, level);
             }
         }
         const int playing = enaga::clock::running() ? 1 : 0;
@@ -2488,9 +2619,18 @@ private:
             if (sc.used) gfx::round_rect(canvas, x, y, w, h, 1);
             gfx::round_frame(canvas, x, y, w, h, n == cue_scene_ ? (cue_blink() ? 15 : 3) : active ? 15 : sc.used ? 6 : 3);
             gfx::tiny(canvas, x + 2, y + 2, Line().number(n + 1), active ? 15 : sc.used ? 11 : 5);
+            // Drifting: at the cell's right, a mark in its track's row for each track there; blinking, one on its way
+            // here; dim, one held by hand.
+            if (engine_.global[kSceneDrift]) {
+                for (int t = 0; t < kTracks; t++) {
+                    int grey = drift_.at(t) == n ? (drift_.held(t, now_) ? 7 : 15) : 0;
+                    if (drift_.going(t) == n && cue_blink()) grey = 15;
+                    if (grey) gfx::hline(canvas, x + w - 4, y + 2 + t * 2, 3, grey);
+                }
+            }
             if (!sc.used || !sample_.data) continue;
             // The fingerprint, right of the number: a row per track, its segment's place in the sample.
-            const int fx = x + 10, fw = w - 12;
+            const int fx = x + 10, fw = w - 15;
             for (int t = 0; t < kTracks; t++) {
                 const TrackSnapshot &ts = sc.tracks[t];
                 const int ly = y + 2 + t * 2;
@@ -2502,11 +2642,12 @@ private:
                 gfx::hline(canvas, fx + a, ly, b - a, grey > 15 ? 15 : grey);
             }
         }
-        // No knobs here: the strip says how scenes work.
-        gfx::tiny(canvas, 0, kStripTop + 6, "STEP 1-16", 12);
-        gfx::tiny(canvas, 40, kStripTop + 6, "RECALL", 7);
-        gfx::tiny(canvas, 0, kStripTop + 16, "F1 + STEP", 12);
-        gfx::tiny(canvas, 40, kStripTop + 16, "STORE", 7);
+        draw_knob_strip(canvas, global_page_);
+        canvas.rect(65, kStripTop + 1, 63, 30, 0);   // the two cells without a knob say how scenes work
+        gfx::tiny(canvas, 66, kStripTop + 6, "STEP", 12);
+        gfx::tiny(canvas, 104, kStripTop + 6, "RECALL", 7);
+        gfx::tiny(canvas, 66, kStripTop + 16, "F1 + STEP", 12);
+        gfx::tiny(canvas, 104, kStripTop + 16, "STORE", 7);
     }
 
     // ---------------------------------------------------------------- state
@@ -2527,6 +2668,8 @@ private:
     enaga::Settings settings_;
     Snapshot scenes_[kScenes];
     int active_scene_ = -1;
+    Drift drift_;
+    Seep seeps_[kTracks];
     // A scene waiting for its bar, beat or step (-1 none): what the engine reads, left alone while it waits.
     int cue_scene_ = -1, cue_quantize_ = 0;
     bool cue_armed_ = false;                 // handed to the engine (until then its grids are being made)

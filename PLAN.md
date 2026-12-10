@@ -238,8 +238,18 @@ chain), TWIN in Engine::play_twin. Cost of eight on the stress project (20.2 %):
 TONE +7.2 (p99 29.6 %). BENCH's STRES has none of them. tests/test_insert.cpp. Later types: WARP, HALO, VOWEL, EDGE.
 Found by its test, older than it: a one-shot ending exactly with a block started again and looped (play: m < count).
 
+Drift (user, 2026-12-10; done the same day, not yet run on a unit): scenes changing by themselves, for playing along and
+for leaving it on. Ceremony isn't song-oriented, so no chains to set up (user). Tracks cross one at a time when what they
+play comes round (SEEP), so mixtures are normal and F1 + STEP keeps one. STRAY and the dice in empty cells: liked (user);
+mutes don't drift (user). drift.hpp chooses (SCENES as a 4 x 4 map, moves to the cell above, below or beside; each track
+at 480 s down to 4 s on average, exponential waits); Engine::seep crosses, as cue() does for a scene: a drone's last block
+is faded out, a sequence changes on its pattern's first step. A track touched by hand is held for 3 min; storing,
+recalling, F1 + OK and DRIFT from OFF let go. Tracks that can't be heard don't move. kSceneDrift / kSceneStray appended to
+GlobalParam (files still load). No measurable cost with DRIFT at its most on the stress project. tests/test_drift.cpp.
+Not done: a hand recall that seeps.
+
 Still to build, in order:
 1. Scratches: damaged spots at fixed places in a segment; the playhead trips there the same way every pass; marked on
    the waveforms.
-2. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other.
+2. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other. (Claude's idea: make it part of DRIFT; not decided.)
 Also open: LOAD PROJECT and F1 + STEP overwrite without asking; a BENCH run on a unit.

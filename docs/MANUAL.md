@@ -86,8 +86,8 @@ division.
 | F1 + CLR | The four knobs on screen, each to anywhere in its range |
 | CLR | Puts back what the last F1 + CLR changed (one step back) |
 
-F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, and the
-project's settings. On a modulator's depths, each comes up 0 half the time.
+F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, DRIFT and
+STRAY, and the project's settings. On a modulator's depths, each comes up 0 half the time.
 
 OK can't be undone. Store a scene first if you might want the track back.
 
@@ -351,7 +351,7 @@ pauses, its modulators too, and carries on from there.
 <img src="screens/scenes.png" width="256" align="right" alt="SCENES">
 
 A scene holds all eight tracks: segments, parameters, modulators, mutes and solos. It doesn't hold the effects, the tempo,
-the master or the project's settings.
+the master, DRIFT and STRAY, or the project's settings.
 
 **F1 + STEP** stores and **STEP** recalls, from any screen. Storing over a scene doesn't ask.
 
@@ -362,6 +362,31 @@ that one instead. When the transport is stopped, a recall is always immediate, a
 Each cell shows where its eight segments lie in the sample, so you can tell scenes apart.
 
 <br clear="right">
+
+#### Drift
+
+Scenes can change by themselves: not one after another, like the parts of a song, but as places the piece wanders between.
+The sixteen cells are a map. Now and then one track moves to a cell beside the one it is in, and takes on that scene's
+version of itself. The others play on, so most of the time you hear a mixture nobody stored.
+
+- **Knob A, DRIFT**, is how often each track moves, on average: OFF, or from every 8 minutes to every 4 seconds.
+- **Knob B, STRAY**, is how far the tracks go their own ways. At 0 they follow each other, and the piece moves on once
+  they have all arrived. At 100 each wanders alone.
+- A track crosses when what it plays comes round: a drone at the end of its loop, a sequence at the end of its pattern.
+- **An empty cell rolls the dice**, as OK does, for the track that comes to it. The cell stays empty. So drift needs no
+  scenes at all, and each one you store is a familiar place among the surprises.
+
+Marks at the right of a cell are the tracks in it, the first at the top; one that blinks is on its way there. The STEP keys
+glow by how many are there.
+
+You can play along:
+
+- A track you work on (its knobs, its level or pan, OK) **stays put** until you have left it alone for three minutes; its
+  mark is dim. Storing or recalling a scene, F1 + OK, and turning DRIFT up from OFF let every track go.
+- A muted track doesn't move, nor one silenced by another's solo. Mutes and solos never change by themselves.
+- **F1 + STEP** stores what you hear, mixture and all. **STEP** goes straight to a scene, and the piece wanders on from it.
+
+Drift waits while the transport is stopped. DRIFT and STRAY are saved with the project.
 
 ## Project settings
 

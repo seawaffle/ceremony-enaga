@@ -70,8 +70,9 @@ public:
     void set_sample(const Sample *sample) { sample_ = sample; sample_serial_ = sample_serial_ + 1; }
     bool sample_released() const { return sample_seen_ == sample_serial_; }
 
-    // Track t's values, modulators, mute and solo from a snapshot (clamped), all but its segment. Either context.
-    void load_track(int t, const TrackSnapshot &s);
+    // Track t's values and modulators from a snapshot (clamped), and its mute and solo if `gates`; not its segment.
+    // Either context.
+    void load_track(int t, const TrackSnapshot &s, bool gates = true);
     // A scene waiting for its moment: `tracks` (kTracks, clamped) replace the tracks at the next clock tick that is a
     // multiple of `every`, before anything triggers on it, or once the transport has stopped. The audio context does
     // it, as the main one would be late: the old scene would play the first step. `grids`: a track's noise grid to
@@ -85,6 +86,19 @@ public:
     }
     void uncue() { cue_ = nullptr; }
     uint32_t cues_taken() const { return cues_taken_; }
+    // One track's change waiting for its moment, as cue() is a scene's: `s` (clamped) replaces track t, all but its mute
+    // and solo, when what it plays comes round: a drone's loop, faded out in its last block, or a sequence's pattern,
+    // on the new one's first step. Not while the transport is stopped or the track can't be heard. `grid` as cue()'s.
+    void seep(int t, const TrackSnapshot *s, PerlinGrid *grid) {
+        seep_grid_[t] = grid;
+        __atomic_signal_fence(__ATOMIC_SEQ_CST);
+        seep_[t] = s;
+    }
+    void unseep(int t) { seep_[t] = nullptr; }
+    uint32_t seeps_taken(int t) const { return seeps_taken_[t]; }
+    // Counts every change the audio context makes to the tracks' values: the same before and after reading them, they
+    // belong together.
+    uint32_t changes() const { return changes_; }
 
     // Track t's playhead as a long exposure, for the screen: 20 frames a second can't follow a loop of 10 ms, and
     // showing where it is at each one makes it jump about. Each of `w` columns across the segment [start, end) gets
@@ -149,6 +163,8 @@ private:
         bool twin_idle = true;
         int twin_fade = 0;
         bool twin_on = false;
+        bool leaving = false;                // faded out at the end of its loop, for seep()
+        uint32_t seep_blocks = 0;            // how long a seep has waited
     };
 
     void settings_for(int t, Settings &s, const float *mod);
@@ -157,6 +173,8 @@ private:
     void fire(int t, Track &tr, const Settings &s);
     void reset_dsp(Track &tr);
     void take_cue();
+    void take_seep(int t);
+    void change_track(int t, const TrackSnapshot &s, PerlinGrid *grid, bool gates);
     void colour(Track &tr, const Settings &s, float *l, float *r, int n);
 
     const Sample *volatile sample_ = nullptr;
@@ -165,6 +183,10 @@ private:
     const TrackSnapshot *volatile cue_ = nullptr;
     PerlinGrid *const *volatile cue_grids_ = nullptr;
     volatile uint32_t cue_every_ = 1, cues_taken_ = 0;
+
+    const TrackSnapshot *volatile seep_[kTracks] = {};
+    PerlinGrid *volatile seep_grid_[kTracks] = {};
+    volatile uint32_t seeps_taken_[kTracks] = {}, changes_ = 0;
 
     static constexpr int kCrushSize = 8192;
     int16_t *crush_tables_ = nullptr;         // 15 tables of kCrushSize + 1 (16 KiB each), x 1/32767

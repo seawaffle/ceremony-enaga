@@ -52,9 +52,9 @@ SHOTS = [
     ("perform", [("down", "F1"), ("key", "F6"), ("up", "F1"), ("pad", 2), ("pad", 8), ("hold", 1), ("lean", (1, 60)),
                  ("ms", 900)]),
     ("mixer", [("hold", -1), ("key", "F7"), ("pad", 4), ("down", "F1"), ("pad", 6), ("up", "F1")]),
-    ("scenes", [("down", "F1"), ("key", "STEP1"), ("key", "STEP3"), ("up", "F1"), ("pad", 0), ("key", "OK"),
-                ("down", "F1"), ("key", "STEP14"), ("key", "STEP16"), ("up", "F1"), ("key", "F8"), ("key", "STEP1"),
-                ("ms", 400)]),
+    ("scenes", [("pad", 4), ("down", "F1"), ("pad", 6), ("key", "STEP1"), ("key", "STEP3"), ("up", "F1"), ("pad", 0), ("key", "OK"),
+                ("down", "F1"), ("key", "STEP6"), ("key", "STEP16"), ("up", "F1"), ("key", "F8"), ("key", "STEP1"),
+                ("turn", (0, 95)), ("ms", 6000)]),
 ]
 
 

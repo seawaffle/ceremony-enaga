@@ -15,6 +15,7 @@ namespace {
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 constexpr int kBlock = ENAGA_BLOCK_FRAMES;
 constexpr int kFadeFrames = 32;              // de-click on retrigger
+constexpr uint32_t kSeepMost = 45000;        // blocks: 60 s
 constexpr int kBarTicks = 4 * 96;
 constexpr float kTiltC = 0.90058f;           // exp(-2 pi 800 / 48000), the overdrive's tone split
 constexpr float kGateStep = 1.0f / 240.0f;   // the transport fade: 5 ms
@@ -64,7 +65,7 @@ void Engine::reset_dsp(Track &tr) {
     tr.fade = kFadeFrames;
 }
 
-void Engine::load_track(int t, const TrackSnapshot &s) {
+void Engine::load_track(int t, const TrackSnapshot &s, bool gates) {
     TrackShared &sh = track[t];
     for (int p = 0; p < kTrackParamCount; p++) {
         sh.values[p] = s.values[p];
@@ -73,6 +74,7 @@ void Engine::load_track(int t, const TrackSnapshot &s) {
     }
     for (int m = 0; m < kMods; m++)
         for (int p = 0; p < kModParamCount; p++) sh.mods[m][p] = s.mods[m][p];
+    if (!gates) return;
     sh.mute = s.mute;
     sh.solo = s.solo;
 }
@@ -83,17 +85,29 @@ void Engine::take_cue() {
     const TrackSnapshot *scene = cue_;
     PerlinGrid *const *grids = cue_grids_;
     for (int t = 0; t < kTracks; t++) {
-        TrackShared &sh = track[t];
-        load_track(t, scene[t]);
-        sh.segment_start = scene[t].segment_start;
-        sh.segment_end = scene[t].segment_end;
-        if (grids[t]) sh.grid = grids[t];
-        tracks_[t].serial = sh.segment_serial - 1;
-        tracks_[t].reset_serial = sh.reset_serial - 1;
-        tracks_[t].pending = -1;   // a swung trigger still to come was the old scene's
+        change_track(t, scene[t], grids[t], true);
+        tracks_[t].reset_serial = track[t].reset_serial - 1;
     }
     cue_ = nullptr;
     cues_taken_ = cues_taken_ + 1;
+}
+
+// One track, without the reset: its level and pan glide, its filter rings on.
+void Engine::take_seep(int t) {
+    change_track(t, *seep_[t], seep_grid_[t], false);
+    seep_[t] = nullptr;
+    seeps_taken_[t] = seeps_taken_[t] + 1;
+}
+
+void Engine::change_track(int t, const TrackSnapshot &s, PerlinGrid *grid, bool gates) {
+    TrackShared &sh = track[t];
+    load_track(t, s, gates);
+    sh.segment_start = s.segment_start;
+    sh.segment_end = s.segment_end;
+    if (grid) sh.grid = grid;
+    tracks_[t].serial = sh.segment_serial - 1;
+    tracks_[t].pending = -1;   // a swung trigger still to come was the old one's
+    changes_ = changes_ + 1;
 }
 
 void Engine::settings_for(int t, Settings &s, const float *mod) {
@@ -340,6 +354,21 @@ void Engine::render(const float *, float *out, uint32_t frames) {
         rms[t] = 0;
         trail_[trail_count_ % kTrailBlocks][t] = kSilent;
 
+        const bool audible = (any_solo ? sh.solo : !sh.mute) && sample;
+        if (!seep_[t]) {
+            if (tr.leaving) tr.fade = kFadeFrames;   // called off with its loop faded out: in again
+            tr.leaving = false;
+            tr.seep_blocks = 0;
+        } else if (clock.running && audible) {
+            bool round = tr.leaving;
+            if (sh.values[kMode] && (tr.step < 0 || tr.step == kSteps - 1)) {   // its next step would be the first
+                const uint32_t div = uint32_t(kDivisionTicks[sh.values[kDivision]]);
+                for (uint32_t k = 0; k < tick_count; k++) round = round || ticks[k].tick % kBarTicks % div == 0;
+            }
+            if (round) { take_seep(t); tr.leaving = false; tr.seep_blocks = 0; }
+            else tr.seep_blocks++;
+        }
+
         if (sh.segment_serial != tr.serial) {
             tr.serial = sh.segment_serial;
             tr.start = sh.segment_start;
@@ -373,7 +402,6 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.snap = true;
         }
 
-        const bool audible = (any_solo ? sh.solo : !sh.mute) && sample;
         if (!audible) {   // ceremony skips inaudible tracks entirely
             sh.sounding = false;
             sh.peak = 0;
@@ -442,8 +470,22 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             fire(t, tr, s);
         }
         if (!(s.sequence && tr.idle)) trail_[trail_count_ % kTrailBlocks][t] = tr.start + uint32_t(tr.index > 0 ? tr.index : 0);
+        // A drone with a change waiting: the block its loop comes round in is its last, faded out (from 60 s on, any
+        // block: a modulated SPEED can keep a loop from ever ending).
+        if (seep_[t] && clock.running && !s.sequence) {
+            const float rate = s.rate * float(sample->rate) * (1.0f / kRate), len = float(tr.end - tr.start);
+            tr.leaving = tr.seep_blocks >= kSeepMost || rate == 0.0f ||
+                         (rate > 0.0f ? tr.index + rate * float(n) >= len : tr.index + rate * float(n) < 0.0f);
+        }
         play(tr, s, l, r, at, n);
         play_twin(tr, s, l, r, at, n);
+        if (tr.leaving) {
+            for (int i = 0; i < n; i++) {
+                const float g = float(n - 1 - i) * (1.0f / kBlock);
+                l[i] *= g;
+                r[i] *= g;
+            }
+        }
         if (s.insert != kInsertOff) tr.insert.before(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
         colour(tr, s, l, r, n);
         if (s.insert == kInsertChime) tr.insert.after(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
