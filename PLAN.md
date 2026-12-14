@@ -190,7 +190,18 @@ the log). About a minute; CLR stops it (cases not done: SKIPPED). The user's pro
 put back after; the transport is left stopped; refused while a take records, a sample loads or the clock is
 external. Memory while it runs: 1.1 MiB sample (freed after) + two Projects + the meter (kept). Emulator column:
 tools/bench.py (writes build/BENCH-EMULATOR.TXT; with the unit's BENCH.TXT as argument, prints unit/emulator per
-case). Emulator now: DEFLT 13.1 % mean, FX 14.0 %, STRES 19.3 % (peaks 13.4 / 14.4 / 20.4). Waiting for the unit.
+case). Unit, v0.2.0 (2026-12-11; the audio code is the same on roll-all): mean / p99 / peak DEFLT 22.1 / 27.7 / 29.6 %,
+FX 24.5 / 30.6 / 34.7, STRES 34.3 / 41.2 / 46.4. Emulator the same day: 13.9 / 14.0 / 14.3, 14.8 / 14.9 / 15.2,
+20.4 / 21.2 / 21.5. Unit / emulator: mean 1.6-1.7, p99 1.9-2.1, peak 2.1-2.3 (not the 1.33 guessed). So an emulator
+figure times 1.7 for the mean and 2.3 for the peak, uncharged. BENCH has no inserts or PERFORM effects. Why (emulator
+session's reply, build/REPLY-emulator-timing.md): its audio_load charges no cache at all. That first run had the unit's
+USB audio open on a computer, worth 3-4 points; again with it closed (unit session 28, same day): mean 19.3 / 21.1 /
+30.6 %. The emulator's cycles plus cache_report.estimate() at UNIT_COSTS (with code-fetch stalls, smpltrek-re branch
+l1p-sequence-stalls, not merged) give 19.1 / 20.9 / 30.1. Budget with: unit mean = 1.02 x the estimate, p99 = 1.04 x,
+plus 3-4 points with USB audio open. Peaks up to 19 % over the estimate (DEFLT 28.1 against 23.5, STRES 43.1 against
+36.5), not explained (the estimate already includes the screen's drawing evicting the audio path). Largest in STRES, percent
+of the block: Engine::render 3.6, settings_for 2.8, cer_drive_stereo 2.8, cer_crush 2.5 (two thirds misses: its 16 KiB
+tables), cer_play_stereo 2.1 (over half misses). The unit profile's 9 % memset is a sampling artefact (0.44 %).
 
 Docs and project settings (2026-12-09): README.md and docs/MANUAL.md (the controls as they are now; the "Controls" list
 near the top of this file is the first version's). Pictures: `tools/shots.py docs/screens`; retake them when a screen
@@ -260,4 +271,4 @@ Still to build, in order:
 1. Scratches: damaged spots at fixed places in a segment; the playhead trips there the same way every pass; marked on
    the waveforms.
 2. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other. (Claude's idea: make it part of DRIFT; not decided.)
-Also open: LOAD PROJECT and F1 + STEP overwrite without asking; a BENCH run on a unit.
+Also open: LOAD PROJECT and F1 + STEP overwrite without asking.
