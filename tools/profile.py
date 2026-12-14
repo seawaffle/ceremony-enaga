@@ -5,7 +5,8 @@ cache model).
 
     ENAGA_EMULATOR=~/workspace/smpltrek-re/emulator python3 -B tools/profile.py [--quick]
 
-Needs build/host-test/STRESS.CMY (tests/test_stress_project.cpp writes it: host_test.py . test_stress_project).
+Needs build/host-test/STRESS.CMY (tests/test_stress_project.cpp writes it: host_test.py . test_stress_project): BENCH's
+STRES project, inserts included, but not its held PERFORM effects (a project doesn't keep them).
 The emulator charges nothing for cache misses: on a unit, Enaga's sampler-sized benchmark took 1.33 x the
 emulator's cycles, and a data load from DDR costs about 150 cycles (Enaga docs/benchmark-plan.md).
 """

@@ -1124,6 +1124,7 @@ private:
         if (enaga::clock::running()) enaga::clock::stop();
         for (int g = 0; g < kGlobalParamCount; g++) bench_saved_->global[g] = engine_.global[g];
         bench_saved_->current.capture(engine_);
+        bench_feed_ = engine_.perform_feed;
         for (BenchResult &r : bench_results_) r = BenchResult{};
         bench_sample_.data = bench_data_;
         bench_sample_.frames = kBenchFrames;
@@ -1144,6 +1145,13 @@ private:
             apply_snapshot(bench_project_->current, kBenchFrames);
             tempo_set_ = kBenchTempo;
             enaga::clock::set_tempo(float(kBenchTempo));
+            perform_release_all();
+            if (bench_case_ == kBenchStress) {
+                for (int e = 0; e < kPerformEffects; e++) engine_.perform_pressure[e] = 127;
+                engine_.perform_feed = 0;     // every track
+                engine_.perform_reader = (kBenchHeld >> kBenchReader) & 1u ? kBenchReader : -1;
+                engine_.perform_held = kBenchHeld;
+            }
             enaga::clock::locate(0);
             enaga::clock::start();
             bench_step_ = BenchStep::settle;
@@ -1194,6 +1202,8 @@ private:
     void bench_restore() {
         bench_arm_ = 0;
         bench_step_ = BenchStep::off;
+        perform_release_all();
+        engine_.perform_feed = bench_feed_;
         engine_.set_sample(sample_.data ? &sample_ : nullptr);
         bench_free_ = true;   // the bench's sample, once the engine has let go of it
         for (int g = 0; g < kGlobalParamCount; g++) engine_.global[g] = bench_saved_->global[g];
@@ -2760,6 +2770,7 @@ private:
     bool bench_free_ = false;
     Sample bench_sample_;
     int bench_case_ = 0;
+    uint32_t bench_feed_ = 0;             // the tracks the user had feeding PERFORM (STRES feeds it all of them)
     BenchResult bench_results_[kBenchCases];
     const char *bench_note_ = nullptr;
     enaga::ui::Param global_params_[kMaxGlobalSlots];

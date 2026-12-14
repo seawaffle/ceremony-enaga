@@ -202,6 +202,11 @@ plus 3-4 points with USB audio open. Peaks up to 19 % over the estimate (DEFLT 2
 36.5), not explained (the estimate already includes the screen's drawing evicting the audio path). Largest in STRES, percent
 of the block: Engine::render 3.6, settings_for 2.8, cer_drive_stereo 2.8, cer_crush 2.5 (two thirds misses: its 16 KiB
 tables), cer_play_stereo 2.1 (over half misses). The unit profile's 9 % memset is a sampling artefact (0.44 %).
+STRES made the worst case (2026-12-14, user): TONE on every track (the dearest insert) and every PERFORM effect held at
+full pressure, REVERSE heard; measured choices in bench.hpp. Its figures are not comparable with the ones above: the
+emulator with cache costs gives 47.4 / 54.1 / 57.2 % (mean / p99 / peak) against the old STRES's 30.5 / 36.4 / 37.3. On
+a unit, expect about 48 / 56 % (x 1.02 / 1.04), peaks maybe a fifth higher, plus 3-4 with USB audio open. Not in it:
+USB Multitrack stems, a take recording.
 
 Docs and project settings (2026-12-09): README.md and docs/MANUAL.md (the controls as they are now; the "Controls" list
 near the top of this file is the first version's). Pictures: `tools/shots.py docs/screens`; retake them when a screen

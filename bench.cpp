@@ -53,6 +53,10 @@ void bench_project(int which, Project &p, uint32_t frames) {
         tr.values[kBits] = 8;
         tr.values[kDrive] = 100;
         tr.values[kTone] = 30;
+        tr.values[kInsert] = kBenchInsert;
+        tr.values[kInsertA] = 100;                         // DUST's densest
+        tr.values[kInsertB] = 0;                           // TONE's shortest hold: the most windows caught
+        tr.values[kInsertMix] = 100;
         const int types[kMods] = {kWave, kTuring, kEnvFollow, kWave};
         for (int m = 0; m < kMods; m++) {
             for (int q = 0; q < kModParamCount; q++) tr.mods[m][q] = int16_t(kModParams[q].initial);
