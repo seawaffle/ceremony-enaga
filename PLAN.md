@@ -301,7 +301,8 @@ Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
 undoes whichever came last, a store or a roll: a store forgets the roll's undo and a roll the store's; a new sample or a
-project drops it. SAVE PROJECT AS over an existing name still overwrites without asking.
+project drops it. SAVE PROJECT AS asks before saving over another project on the card (save_as_asking: not for the
+project's own name, which SAVE PROJECT also saves over at once): OK:SAVE CLR:KEEP. Ask says what the dialog's OK does.
 Decided (user, 2026-12-16): DRIFT's empty cells keep OK's roll (not the big roll); scene quantize stays OFF by default;
 no 60 fps screens (30 at most, if ever). Backlog (user): a visualizer mode, as the original ceremony had.
 Dropped (user, 2026-12-16): scratches (spots in a segment the playhead trips on the same way every pass). Segments loop

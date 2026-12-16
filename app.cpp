@@ -213,14 +213,17 @@ public:
         if (key == ENAGA_KEY_F1) { func_ = down; return; }
         if (dialog_.active()) {
             if (dialog_.key(key, down) == Action::yes) {
-                if (pending_is_project_) { open_page(kProject); load_project(pending_path_, true); }
-                else { load_sample(pending_path_); open_page(kSample); }
+                switch (asking_) {
+                case Ask::load_project: open_page(kProject); load_project(pending_path_, true); break;
+                case Ask::load_sample: load_sample(pending_path_); open_page(kSample); break;
+                case Ask::save_over: save_as(pending_path_); break;
+                }
             }
             return;
         }
         if (text_.active()) {
             Action a = text_.key(key, down);
-            if (a == Action::chosen) save_as(text_.text());
+            if (a == Action::chosen) save_as_asking(text_.text());
             return;
         }
         if (page_ == kMenu) {
@@ -1323,7 +1326,7 @@ private:
     // A sample or a project replaces what is playing: with a sample loaded, asked first.
     void file_chosen() {
         copy_text(pending_path_, browser_.path(), sizeof pending_path_);
-        pending_is_project_ = browse_project_;
+        asking_ = browse_project_ ? Ask::load_project : Ask::load_sample;
         if (sample_.data) {
             dialog_.open(browse_project_ ? "LOAD THIS PROJECT?\nUNSAVED CHANGES\nWILL BE LOST"
                                          : "LOAD THIS SAMPLE?\nUNSAVED CHANGES\nWILL BE LOST", "LOAD", "KEEP");
@@ -1443,16 +1446,40 @@ private:
         return n && enaga::files::save(path, io_, n) == ENAGA_FILE_OK;
     }
 
+    // A project's file in the data folder: <folder>/<name>.CMY.
+    static void project_path(char *path, size_t size, const char *name) {
+        copy_text(path, enaga::files::data_folder(), size);
+        size_t n = strlen(path);
+        copy_text(path + n, "/", size - n);
+        copy_text(path + n + 1, name, size - n - 1);
+        n = strlen(path);
+        copy_text(path + n, ".CMY", size - n);
+    }
+
+    // SAVE PROJECT AS: over another project already on the card only once asked (this one's own name saves at once).
+    void save_as_asking(const char *name) {
+        if (!sample_.data) { notice_.show("NOTHING TO SAVE"); return; }
+        if (!name[0]) return;
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        project_path(path, sizeof path, name);
+        enaga::files::Info info;
+        if (strcmp(name, project_name_) != 0 && enaga::files::info(path, info) == ENAGA_FILE_OK) {
+            copy_text(pending_path_, name, sizeof pending_path_);
+            asking_ = Ask::save_over;
+            char message[48];                  // (more than a Line holds; the dialog copies it)
+            copy_text(message, name, sizeof message);
+            copy_text(message + strlen(message), " IS THERE\nSAVE OVER IT?", sizeof message - strlen(message));
+            dialog_.open(message, "SAVE", "KEEP");
+            return;
+        }
+        save_as(name);
+    }
+
     void save_as(const char *name) {
         if (!sample_.data) { notice_.show("NOTHING TO SAVE"); return; }
         if (!name[0]) return;
         char path[ENAGA_FILE_PATH_MAX + 1];
-        copy_text(path, enaga::files::data_folder(), sizeof path);
-        size_t n = strlen(path);
-        copy_text(path + n, "/", sizeof path - n);
-        copy_text(path + n + 1, name, sizeof path - n - 1);
-        n = strlen(path);
-        copy_text(path + n, ".CMY", sizeof path - n);
+        project_path(path, sizeof path, name);
         if (save_project(path)) {
             copy_text(project_name_, name, sizeof project_name_);
             settings_.set("NAME", project_name_);
@@ -2785,7 +2812,9 @@ private:
     int16_t *old_sample_ = nullptr;
     char sample_path_[256] = {};
     char pending_path_[256] = {};
-    bool pending_is_project_ = false;     // pending_path_ is a project's (the dialog's question), not a sample's
+    enum class Ask : uint8_t { load_sample, load_project, save_over };
+    Ask asking_ = Ask::load_sample;       // what the dialog's OK does: pending_path_ a sample's or a project's path, or
+                                          // for save_over the name to save under
     char autosave_[ENAGA_FILE_PATH_MAX + 1] = {};
     Project *project_ = nullptr;
     bool pending_project_ = false;

@@ -261,6 +261,7 @@ far. The first four knobs are OVERVIEW's; SELECT brings up the [project's settin
   what you have.
 - **SAVE PROJECT**: saves under the project's name, or asks for one.
 - **SAVE PROJECT AS**: asks for a name of up to 8 characters. LEFT / RIGHT move, VALUE changes the character, OK saves.
+  If another project already has that name, it asks before saving over it: OK saves, CLR keeps the one on the card.
 - **BENCH**: [a speed test](#bench).
 
 <br clear="right">
