@@ -42,6 +42,16 @@ then http://127.0.0.1:8766 and Enable audio (`-- --labels drum` for CyDrums labe
 - [ ] Not yet verified: on a unit, modulation by ear, swing timing, pad input, long samples.
 - Later (user's scope decision): effect slots, recording, visualizer.
 
+## Update to Enaga 1.0.0 (2026-12-16, Enaga a929a2a, v1.0.0's SDK)
+- Built for 1.0.0 (enaga-app.json): it won't start on 0.6.0 (APP ENTRY FAILED); from here every 1.x runs it.
+- Param format functions take (value, out, size, user); every Param table written by field name, as 1.0 asks.
+  The binary is the same size; every screen's text the same as before in the emulator (tools/shots.py).
+- None of the silent changes apply: Settings holds only the name (text), the dialog keeps its default words, no
+  music::degree, ui::bar, Flanger or PitchShifter.
+- Release workflow runs every test (the USB-outputs skip was for SDKs before 1.0).
+- Not taken up (yet): enaga::copy, frame_rate up to 60, event_ms, input gain.
+- enaga-app.json links docs/MANUAL.md as the app's documentation (shown on the Apps page from the next release).
+
 ## Update to Enaga 0.6.0+ (2026-12-08, Enaga a21a74c)
 - Rebuilt for ABI version 1 (0.5.0 builds are refused with APP ABI MISMATCH). Source needed no API changes:
   no direct knob-push numbers, no brace-initialised enaga_sample/envelope structs.
@@ -56,8 +66,8 @@ then http://127.0.0.1:8766 and Enable audio (`-- --labels drum` for CyDrums labe
   failing), seq::StepClock (our swing/dotted-division rules differ), worker (project loads are small).
 - USB Out 1-8 (user, 2026-12-08: post-fader): track n on Out n after level and pan, times the transport fade; no
   send returns, no master, no DC blocker (so the Outs sum to Main before the master stage). Only while a computer
-  records Multitrack (usb::outputs()). cer_stem in loops.ti.c (ii 3). tests/test_usb_outs.cpp patches the stand-in
-  host's usb_send/usb_outputs (its table is const; Enaga has no test hook for USB yet). Not yet tried on a unit.
+  records Multitrack (usb::outputs()). cer_stem in loops.ti.c (ii 3). tests/test_usb_outs.cpp uses the stand-in
+  host's set_usb_outputs/usb_sent. Not yet tried on a unit.
 
 ## Deviations from ceremony (deliberate)
 - Shared delay + reverb sends instead of per-track FX slots (enaga Reverb, decay 0.2-6 s).

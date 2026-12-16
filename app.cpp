@@ -43,7 +43,7 @@ void copy_text(char *out, const char *in, size_t max) {
 
 // A slot that fills out a group of four on a page: no name, nothing to turn.
 const char *const kBlankLabel[] = {""};
-constexpr enaga::ui::Param kBlank = {"", 0, 0, 0, kBlankLabel};
+constexpr enaga::ui::Param kBlank = {.name = "", .min = 0, .max = 0, .initial = 0, .labels = kBlankLabel};
 
 // The mixer page, in columns: the eight levels, the eight pans, then the master and the effect returns.
 const char *const kTrackNames[kTracks] = {"TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8"};
@@ -601,7 +601,7 @@ private:
         const TrackShared &sh = engine_.track[track_];
         for (int p = 0; p < kTrackParamCount; p++) {
             if (!modulatable(p)) continue;
-            mod_params_[mod_count_] = {target_name(p), -100, 100, 0, nullptr, format_depth};
+            mod_params_[mod_count_] = {.name = target_name(p), .min = -100, .max = 100, .initial = 0, .format = format_depth};
             mod_map_[mod_count_] = 100 + p;
             mod_vals_[mod_count_] = sh.route[p] == mod_ ? sh.depth[p] : 0;
             mod_count_++;
