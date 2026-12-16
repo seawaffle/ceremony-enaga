@@ -283,8 +283,8 @@ four steps wherever it goes (a pattern starts over whenever its window moves, so
 undo keeps tracks that drifted since, and ends with a scene recall or a load. Cost (emulator, ten rolls): 17-22 %, 14 %
 before. tests/test_dice.cpp. Possible next: the same dice for DRIFT's empty cells; undo for OK and F1 + OK.
 
-Still to build, in order:
-1. Scratches: damaged spots at fixed places in a segment; the playhead trips there the same way every pass; marked on
-   the waveforms.
-2. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other. (Claude's idea: make it part of DRIFT; not decided.)
+Still to build:
+1. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other. (Claude's idea: make it part of DRIFT; not decided.)
 Also open: LOAD PROJECT and F1 + STEP overwrite without asking.
+Dropped (user, 2026-12-16): scratches (spots in a segment the playhead trips on the same way every pass). Segments loop
+several times a second, so a scratch only changes the loop's waveform: what ceremony does with segments, in miniature.
