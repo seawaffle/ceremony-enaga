@@ -30,6 +30,7 @@ constexpr struct { int16_t weight, type, lo, hi; } kFilterOdds[] = {
     {55, kLowPass, 85, 170}, {25, kHighPass, 20, 110}, {20, kBandPass, 60, 115},
 };
 constexpr Odds kResonanceOdds[] = {{kResonance, 75, 0, 30}, {kResonance, 25, 30, 70}};
+constexpr int kHighPassResonance = 30;
 
 constexpr int kFewestHits = 2, kMostHits = 12;         // of the pattern's sixteen steps
 
@@ -140,7 +141,9 @@ void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid 
         const auto &f = kFilterOdds[pick(random, 3, [](int i) { return int(kFilterOdds[i].weight); })];
         s.values[kFilterType] = f.type;
         s.values[kCutoff] = int16_t(between(random, f.lo, f.hi));
-        s.values[kResonance] = int16_t(roll(random, kResonanceOdds, kResonance));
+        // A high-pass's resonance stays low: down where it cuts, in the bass, a peak is a boom that saturates the output.
+        s.values[kResonance] = int16_t(f.type == kHighPass ? between(random, 0, kHighPassResonance)
+                                                           : roll(random, kResonanceOdds, kResonance));
     }
 
     scratch.generate(track_noise_seed(t), float(s.values[kScale]) * 0.01f);
