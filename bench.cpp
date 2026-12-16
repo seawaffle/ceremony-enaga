@@ -4,7 +4,7 @@
 
 namespace ceremony {
 
-const char *const kBenchCaseNames[kBenchCases] = {"DEFLT", "FX", "STRES"};
+const char *const kBenchCaseNames[kBenchCases] = {"DEFLT", "FX", "STRES", "MAX"};
 
 void bench_project(int which, Project &p, uint32_t frames) {
     for (int g = 0; g < kGlobalParamCount; g++) p.global[g] = int16_t(kGlobalParams[g].initial);
@@ -53,10 +53,6 @@ void bench_project(int which, Project &p, uint32_t frames) {
         tr.values[kBits] = 8;
         tr.values[kDrive] = 100;
         tr.values[kTone] = 30;
-        tr.values[kInsert] = kBenchInsert;
-        tr.values[kInsertA] = 100;                         // DUST's densest
-        tr.values[kInsertB] = 0;                           // TONE's shortest hold: the most windows caught
-        tr.values[kInsertMix] = 100;
         const int types[kMods] = {kWave, kTuring, kEnvFollow, kWave};
         for (int m = 0; m < kMods; m++) {
             for (int q = 0; q < kModParamCount; q++) tr.mods[m][q] = int16_t(kModParams[q].initial);
@@ -76,6 +72,14 @@ void bench_project(int which, Project &p, uint32_t frames) {
             tr.route[q] = int8_t(n++ % kMods);
             tr.depth[q] = 60;
         }
+    }
+    if (which == kBenchStress) return;
+
+    for (TrackSnapshot &tr : p.current.tracks) {
+        tr.values[kInsert] = kBenchInsert;
+        tr.values[kInsertA] = 100;                         // DUST's densest
+        tr.values[kInsertB] = 0;                           // TONE's shortest hold: the most windows caught
+        tr.values[kInsertMix] = 100;
     }
 }
 

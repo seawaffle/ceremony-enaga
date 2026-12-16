@@ -4,7 +4,7 @@ which the emulator does not charge (PLAN.md, "Cache").
 
     ENAGA_EMULATOR=~/workspace/smpltrek-re/emulator python3 -B tools/bench.py [UNIT_BENCH.TXT]
 
-Writes the emulator's file to build/BENCH-EMULATOR.TXT. On the unit: PROJECT (F3), OK, VALUE to BENCH, OK; about a minute;
+Writes the emulator's file to build/BENCH-EMULATOR.TXT. On the unit: PROJECT (F3), OK, VALUE to BENCH, OK; about a minute and a quarter;
 then copy /ENAGA/DATA/CEREMONY/BENCH.TXT off the card.
 """
 import pathlib
@@ -55,7 +55,7 @@ def main():
         run(emu, 100)
         key(emu, "OK")
         text = None
-        for _ in range(40):               # 3 cases of 9 bars at 120 BPM: about 54 s
+        for _ in range(40):               # 4 cases of 9 bars at 120 BPM: about 72 s
             run(emu, 5000)
             data = emu.card_file(REPORT)
             if data:

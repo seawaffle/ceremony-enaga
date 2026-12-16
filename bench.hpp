@@ -14,7 +14,7 @@
 
 namespace ceremony {
 
-enum BenchCaseId { kBenchDefault, kBenchEffects, kBenchStress, kBenchCases };
+enum BenchCaseId { kBenchDefault, kBenchEffects, kBenchStress, kBenchMax, kBenchCases };
 extern const char *const kBenchCaseNames[kBenchCases];   // 5 characters at most
 constexpr int kBenchBars = 8;            // measured a case, after one bar not measured (the start)
 constexpr uint32_t kBenchFrames = 288000;   // the bench's own sample: 6 s of stereo at 48 kHz
@@ -23,12 +23,14 @@ constexpr int kBenchTempo = 120;
 // Fills `p` with a case for a sample of `frames` frames: every track sounding on its own segment.
 //   DEFLT  every parameter at its initial value (a fresh project, as ceremony starts)
 //   FX     DEFLT with both sends full on every track, the delay's wear all on, the reverb at 24 kHz and largest
-//   STRES  the heaviest project: every track droning at 2x through every stage and kBenchInsert, all 32 modulators
-//          routed to everything, both effects worn (tests/test_stress_project.cpp writes it for tools/profile.py
-//          too); and, while it plays, every PERFORM effect held hard (set in the app's service_bench)
+//   STRES  every track droning at 2x through every stage, all 32 modulators routed to everything, both effects
+//          worn: as in v0.2.0, so its figures compare with earlier units' and builds'
+//   MAX    the most ceremony can be made to do: STRES with kBenchInsert on every track and, while it plays, every
+//          PERFORM effect held hard (set in the app's service_bench). tests/test_stress_project.cpp writes it for
+//          tools/profile.py
 void bench_project(int which, Project &p, uint32_t frames);
 
-// STRES's insert on every track, and which of the PERFORM effects that read the ring is heard: the dearest of each, in
+// MAX's insert on every track, and which of the PERFORM effects that read the ring is heard: the dearest of each, in
 // the emulator with its cache costs charged (2026-12-14, % of a block, mean / p99): an insert on all eight tracks,
 // TONE 47.1 / 53.7, DUST 41.6 / 48.2, TWIN 40.2 / 47.3, CHIME 40.1 / 45.7, none 33.9 / 40.0; heard, REVERSE 47.4 /
 // 54.1, SEEK 47.4 / 54.0, SKIP 47.1 / 53.7, PHASE 46.8 / 53.6. Every effect is held, at full pressure: FREEZE

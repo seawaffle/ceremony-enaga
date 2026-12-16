@@ -196,7 +196,7 @@ BENCH (2026-12-08, after STRATA's core/bench.hpp): PROJECT (F3), OK, VALUE to BE
 (bench.cpp: DEFLT, FX, STRES; STRES is also tests/test_stress_project.cpp's STRESS.CMY) against a 6 s sample it
 makes itself (the same on the unit and in the emulator, whatever is on the card), 120 BPM, one bar not measured then
 8 measured, every block's enaga::audio_load into a histogram: peak, mean, p99 a case into <data>/BENCH.TXT (and
-the log). About a minute; CLR stops it (cases not done: SKIPPED). The user's project and sample are kept in RAM and
+the log). About 75 s; CLR stops it (cases not done: SKIPPED). The user's project and sample are kept in RAM and
 put back after; the transport is left stopped; refused while a take records, a sample loads or the clock is
 external. Memory while it runs: 1.1 MiB sample (freed after) + two Projects + the meter (kept). Emulator column:
 tools/bench.py (writes build/BENCH-EMULATOR.TXT; with the unit's BENCH.TXT as argument, prints unit/emulator per
@@ -212,11 +212,12 @@ plus 3-4 points with USB audio open. Peaks up to 19 % over the estimate (DEFLT 2
 36.5), not explained (the estimate already includes the screen's drawing evicting the audio path). Largest in STRES, percent
 of the block: Engine::render 3.6, settings_for 2.8, cer_drive_stereo 2.8, cer_crush 2.5 (two thirds misses: its 16 KiB
 tables), cer_play_stereo 2.1 (over half misses). The unit profile's 9 % memset is a sampling artefact (0.44 %).
-STRES made the worst case (2026-12-14, user): TONE on every track (the dearest insert) and every PERFORM effect held at
-full pressure, REVERSE heard; measured choices in bench.hpp. Its figures are not comparable with the ones above: the
-emulator with cache costs gives 47.4 / 54.1 / 57.2 % (mean / p99 / peak) against the old STRES's 30.5 / 36.4 / 37.3. On
-a unit, expect about 48 / 56 % (x 1.02 / 1.04), peaks maybe a fifth higher, plus 3-4 with USB audio open. Not in it:
-USB Multitrack stems, a take recording.
+MAX, the worst case (2026-12-14, user; a fourth case from 2026-12-16, user, so STRES stays as in v0.2.0 and
+compares across builds and Enaga versions): STRES plus TONE on every track (the dearest insert) and every PERFORM effect
+held at full pressure, REVERSE heard; measured choices in bench.hpp. The emulator with cache costs gives 47.4 / 54.1 /
+57.2 % (mean / p99 / peak) against STRES's 30.5 / 36.4 / 37.3. On a unit, expect about 48 / 56 % (x 1.02 / 1.04),
+peaks maybe a fifth higher, plus 3-4 with USB audio open. Not in it: USB Multitrack stems, a take recording.
+STRESS.CMY (tools/profile.py) is MAX's project, without the held effects.
 
 Docs and project settings (2026-12-09): README.md and docs/MANUAL.md (the controls as they are now; the "Controls" list
 near the top of this file is the first version's). Pictures: `tools/shots.py docs/screens`; retake them when a screen

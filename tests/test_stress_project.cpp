@@ -1,4 +1,4 @@
-// The heaviest project ceremony can be given, for tools/profile.py: BENCH's STRES case (bench.cpp) for the
+// The heaviest project ceremony can be given, for tools/profile.py: BENCH's MAX case (bench.cpp) for the
 // profiler's sample. Written to the build folder as STRESS.CMY (and checked to read back).
 #include <enaga/testing.hpp>
 
@@ -15,7 +15,7 @@ int main() {
     static Project p;
     const char path[] = "/SAMPLES/MELODY.WAV";
     for (size_t i = 0; i < sizeof path; i++) p.sample_path[i] = path[i];
-    bench_project(kBenchStress, p, 788000);   // MELODY.WAV: 16.4 s of stereo; BENCH's STRES, the same project
+    bench_project(kBenchMax, p, 788000);      // MELODY.WAV: 16.4 s of stereo; BENCH's MAX, the same project
     static uint8_t bytes[Project::kMaxBytes];
     const uint32_t n = p.write(bytes, sizeof bytes);
     t.check("written", n > 0);

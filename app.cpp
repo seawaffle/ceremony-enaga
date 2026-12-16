@@ -1146,7 +1146,7 @@ private:
             tempo_set_ = kBenchTempo;
             enaga::clock::set_tempo(float(kBenchTempo));
             perform_release_all();
-            if (bench_case_ == kBenchStress) {
+            if (bench_case_ == kBenchMax) {
                 for (int e = 0; e < kPerformEffects; e++) engine_.perform_pressure[e] = 127;
                 engine_.perform_feed = 0;     // every track
                 engine_.perform_reader = (kBenchHeld >> kBenchReader) & 1u ? kBenchReader : -1;
@@ -1238,7 +1238,7 @@ private:
                 gfx::tiny(canvas, 40, y + 1, running ? "WAITING" : "-", 4);
             }
         }
-        if (bench_note_) gfx::tiny(canvas, 0, top + 48, bench_note_, 10);
+        if (bench_note_) gfx::tiny(canvas, 0, top + 12 + kBenchCases * 12, bench_note_, 10);
         enaga::ui::hint_line(canvas, running ? "CLR: STOP" : "ANY KEY: BACK");
     }
 
@@ -2770,7 +2770,7 @@ private:
     bool bench_free_ = false;
     Sample bench_sample_;
     int bench_case_ = 0;
-    uint32_t bench_feed_ = 0;             // the tracks the user had feeding PERFORM (STRES feeds it all of them)
+    uint32_t bench_feed_ = 0;             // the tracks the user had feeding PERFORM (MAX feeds it all of them)
     BenchResult bench_results_[kBenchCases];
     const char *bench_note_ = nullptr;
     enaga::ui::Param global_params_[kMaxGlobalSlots];

@@ -445,13 +445,14 @@ it.
 ## BENCH
 
 PROJECT, OK, **BENCH** measures how hard ceremony works the device. It is for development; you don't need it to play.
-It takes about a minute, makes sound while it runs, and writes `BENCH.TXT`. Your project comes back afterwards,
-stopped. CLR ends it early.
+It takes about a minute and a quarter, makes sound while it runs, and writes `BENCH.TXT`. Your project comes back
+afterwards, stopped. CLR ends it early.
 
-It plays three cases: DEFLT, a fresh project; FX, with both effects worked hard; and STRES, the most ceremony can be
-made to do at once. STRES has all eight tracks droning at double speed through every stage, TONE inserts, all 32
-modulators and every PERFORM effect held. Three things can add to it that BENCH doesn't do: a computer playing the
-device's USB audio (3-4 % more), the tracks going out over USB, and recording a take.
+It plays four cases. DEFLT is a fresh project; FX works both effects hard; STRES has all eight tracks droning at
+double speed through every stage, with all 32 modulators, and is the same as in earlier versions, so its figures
+can be compared. MAX is the most ceremony can be made to do at once: STRES with TONE inserts on every track and every
+PERFORM effect held. Three things can add to MAX that BENCH doesn't do: a computer playing the device's USB audio
+(3-4 % more), the tracks going out over USB, and recording a take.
 
 ## If something seems wrong
 
