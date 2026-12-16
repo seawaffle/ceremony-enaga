@@ -1589,7 +1589,7 @@ private:
             label[n] = 0;
             gfx::tiny(canvas, x + 2, kStripTop + 2, label, touched ? 12 : 7);
             char value[16];
-            page.format(index, value);
+            page.format(index, value, sizeof value);
             value[5] = 0;
             canvas.text(x + 2, kStripTop + 9, value, 15);
             // The ruler: ticks every two pixels, filled from the start (or the centre, for a value either side of 0).
@@ -2164,10 +2164,10 @@ private:
         if (type != kInsertOff) {   // A and B as they are now, at the right
             char text[16];
             Line now;
-            insert_param(type, kInsertA).format(sh.effective[kInsertA], text);
+            insert_param(type, kInsertA).format(sh.effective[kInsertA], text, sizeof text, nullptr);
             now.add(text).add("  ");
             const enaga::ui::Param pb = insert_param(type, kInsertB);
-            if (pb.format) pb.format(sh.effective[kInsertB], text);
+            if (pb.format) pb.format(sh.effective[kInsertB], text, sizeof text, nullptr);
             else Line().number(sh.effective[kInsertB]).add('%').copy_to(text, sizeof text);
             now.add(text);
             gfx::tiny(canvas, 127 - gfx::tiny_width(now), top + 1, now, 9);
@@ -2492,7 +2492,7 @@ private:
         const float skip = float(engine_.global[kDelaySkip]) * 0.01f, smear = float(engine_.global[kDelaySmear]) * 0.01f;
         if (time_value < kDelaySynced) {   // a note value: its time now, small
             char ms[13];
-            fmt_delay_ms(int(time * 1000.0f + 0.5f), ms);
+            fmt_delay_ms(int(time * 1000.0f + 0.5f), ms, sizeof ms);
             gfx::tiny(canvas, 62 - gfx::tiny_width(ms), top, ms, delay_group ? 8 : 4);
         }
         gfx::dots(canvas, 0, mid, 62, 2, 3);
@@ -2557,8 +2557,8 @@ private:
         }
         gfx::dots(canvas, rx, base + 1, rw, 2, 3);
         char decay_text[13], rate_text[13];
-        fmt_decay(engine_.global[kReverbDecay], decay_text);
-        fmt_space_rate(engine_.global[kReverbRate], rate_text);
+        fmt_decay(engine_.global[kReverbDecay], decay_text, sizeof decay_text, nullptr);
+        fmt_space_rate(engine_.global[kReverbRate], rate_text, sizeof rate_text, nullptr);
         const int dw = gfx::tiny_width(decay_text);
         gfx::tiny(canvas, 128 - dw, top, decay_text, delay_group ? 6 : 12);
         gfx::tiny(canvas, 128 - gfx::tiny_width(rate_text), top + 7, rate_text, delay_group ? 4 : 8);
@@ -2628,7 +2628,7 @@ private:
             int v = engine_.global[kPerfSkip + perform_shown_] + push;
             if (v > param.max) v = param.max;
             char now[16];
-            if (param.format) param.format(v, now);
+            if (param.format) param.format(v, now, sizeof now, nullptr);
             else Line().number(v).add('%').copy_to(now, sizeof now);
             canvas.rect(64, kStripTop, 64, 32, 0);
             gfx::tiny(canvas, 68, kStripTop + 2, "NOW", 7);

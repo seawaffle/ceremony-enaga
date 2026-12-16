@@ -36,19 +36,8 @@ jobs:
           tar -xf "$RUNNER_TEMP/enaga/enaga-toolchain-v$enaga-linux-x86_64.tar.xz" -C "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga/tools"
           echo "SDK=$RUNNER_TEMP/enaga/enaga-sdk-v$enaga" >> "$GITHUB_ENV"
 
-      # test_usb_outs needs the USB outputs in Enaga's stand-in host, which came after 0.6.0.
       - name: Test
-        run: |
-          tests=()
-          for t in tests/test_*.cpp; do
-            t=$(basename "$t" .cpp)
-            if [ "$t" = test_usb_outs ] && ! grep -q set_usb_outputs "$SDK/include/enaga/testing.hpp"; then
-              echo "::notice::$t skipped: this Enaga SDK has no USB outputs in its test host"
-              continue
-            fi
-            tests+=("$t")
-          done
-          python3 -B "$SDK/tools/host_test.py" . "${tests[@]}"
+        run: python3 -B "$SDK/tools/host_test.py" .
 
       - name: Restore TI's compiler
         id: cgt

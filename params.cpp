@@ -18,29 +18,29 @@ namespace {
 
 using enaga::ui::Line;
 
-void format_hz(float hz, char *out) {
+void format_hz(float hz, char *out, int size) {
     Line line;
     if (hz >= 1000.0f) line.fixed(int(hz * 0.01f + 0.5f), 1).add('K');   // values fit five characters
     else line.number(int(hz + 0.5f)).add("HZ");
-    line.copy_to(out, 13);
+    line.copy_to(out, size);
 }
-void fmt_cutoff(int v, char *out) { format_hz(cutoff_hz(float(v)), out); }
-void fmt_decimate(int v, char *out) {
-    if (v >= 200) { Line("OFF").copy_to(out, 13); return; }
-    format_hz(decimate_hz(float(v)), out);
+void fmt_cutoff(int v, char *out, int size, void *) { format_hz(cutoff_hz(float(v)), out, size); }
+void fmt_decimate(int v, char *out, int size, void *) {
+    if (v >= 200) { Line("OFF").copy_to(out, size); return; }
+    format_hz(decimate_hz(float(v)), out, size);
 }
-void fmt_speed(int v, char *out) { Line().fixed(v, 2).copy_to(out, 13); }
-void fmt_pan(int v, char *out) {
-    if (v == 0) { Line("C").copy_to(out, 13); return; }
-    Line().add(v < 0 ? 'L' : 'R').number(v < 0 ? -v : v).copy_to(out, 13);
+void fmt_speed(int v, char *out, int size, void *) { Line().fixed(v, 2).copy_to(out, size); }
+void fmt_pan(int v, char *out, int size, void *) {
+    if (v == 0) { Line("C").copy_to(out, size); return; }
+    Line().add(v < 0 ? 'L' : 'R').number(v < 0 ? -v : v).copy_to(out, size);
 }
-void fmt_window(int v, char *out) { Line().fixed(v * 100 / 60, 2).copy_to(out, 13); }
-void fmt_hundredths(int v, char *out) { Line().fixed(v, 2).copy_to(out, 13); }
-void fmt_bits(int v, char *out) {
-    if (v >= 16) { Line("OFF").copy_to(out, 13); return; }
-    Line().number(v).add("BIT").copy_to(out, 13);
+void fmt_window(int v, char *out, int size, void *) { Line().fixed(v * 100 / 60, 2).copy_to(out, size); }
+void fmt_hundredths(int v, char *out, int size, void *) { Line().fixed(v, 2).copy_to(out, size); }
+void fmt_bits(int v, char *out, int size, void *) {
+    if (v >= 16) { Line("OFF").copy_to(out, size); return; }
+    Line().number(v).add("BIT").copy_to(out, size);
 }
-void fmt_rate(int v, char *out) {
+void fmt_rate(int v, char *out, int size, void *) {
     float hz = mod_rate_hz(v);
     Line line;
     if (hz < 0.995f) {   // ".05HZ" (from 0.995 it would round to ".100": "1.0HZ")
@@ -51,18 +51,18 @@ void fmt_rate(int v, char *out) {
     }
     else if (hz < 10.0f) line.fixed(int(hz * 10.0f + 0.5f), 1);
     else line.number(int(hz + 0.5f));
-    line.add("HZ").copy_to(out, 13);
+    line.add("HZ").copy_to(out, size);
 }
-void fmt_bipolar_pct(int v, char *out) {
+void fmt_bipolar_pct(int v, char *out, int size) {
     Line line;
     if (v > 0) line.add('+');
-    line.number(v).add('%').copy_to(out, 13);
+    line.number(v).add('%').copy_to(out, size);
 }
-void fmt_ms(int v, char *out) {
-    if (v >= 1000) Line().fixed(v / 100, 1).add('S').copy_to(out, 13);
-    else Line().number(v).add("MS").copy_to(out, 13);
+void fmt_ms(int v, char *out, int size) {
+    if (v >= 1000) Line().fixed(v / 100, 1).add('S').copy_to(out, size);
+    else Line().number(v).add("MS").copy_to(out, size);
 }
-void fmt_track(int v, char *out) { Line("TRK ").number(v + 1).copy_to(out, 13); }
+void fmt_track(int v, char *out, int size, void *) { Line("TRK ").number(v + 1).copy_to(out, size); }
 
 const char *const kModes[] = {"DRONE", "SEQ"};
 const char *const kDivisions[] = {"1/1", "1/2", "1/4", "1/4D", "1/8", "1/8D", "1/8T", "1/16", "1/16T"};
@@ -79,15 +79,15 @@ const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TON
 
 }  // namespace
 
-void fmt_decay(int v, char *out) {   // seconds: ".2S"-"12S"
+void fmt_decay(int v, char *out, int size, void *) {   // seconds: ".2S"-"12S"
     const float s = reverb_decay_s(v);
     Line line;
     if (s < 1.0f) line.add('.').number(int(s * 10.0f + 0.5f));
     else if (s < 10.0f) line.fixed(int(s * 10.0f + 0.5f), 1);
     else line.number(int(s + 0.5f));
-    line.add('S').copy_to(out, 13);
+    line.add('S').copy_to(out, size);
 }
-void fmt_space_rate(int v, char *out) { format_hz(reverb_rate_hz(v), out); }
+void fmt_space_rate(int v, char *out, int size, void *) { format_hz(reverb_rate_hz(v), out, size); }
 float reverb_decay_s(int v) { return 0.2f * enaga::dsp::exp2(float(v) * 0.0591f); }     // 0.2-12 s
 float reverb_rate_hz(int v) { return 4000.0f * enaga::dsp::exp2(float(v) * 0.02585f); }  // 4-24 kHz
 
@@ -97,10 +97,10 @@ const char *const kDelayDivs[kDelaySynced] = {"1/32", "1/16T", "1/16", "1/8T", "
 const float kDelayBeats[kDelaySynced] = {0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f, 0.375f, 0.5f, 2.0f / 3.0f, 0.75f, 1.0f,
                                          1.5f};
 }  // namespace
-void fmt_delay_ms(int ms, char *out) { fmt_ms(ms, out); }
-void fmt_delay_time(int v, char *out) {
-    if (v < kDelaySynced) Line(kDelayDivs[v < 0 ? 0 : v]).copy_to(out, 13);
-    else fmt_ms(10 * (v - kDelaySynced + 1), out);
+void fmt_delay_ms(int ms, char *out, int size) { fmt_ms(ms, out, size); }
+void fmt_delay_time(int v, char *out, int size, void *) {
+    if (v < kDelaySynced) Line(kDelayDivs[v < 0 ? 0 : v]).copy_to(out, size);
+    else fmt_ms(10 * (v - kDelaySynced + 1), out, size);
 }
 float delay_time_s(int v, float bpm) {
     if (v < kDelaySynced) return kDelayBeats[v < 0 ? 0 : v] * 60.0f / (bpm < 20.0f ? 20.0f : bpm);
@@ -112,29 +112,29 @@ namespace {
 const char *beats_name(float beats) {
     return beats >= 2.0f ? "1/2" : beats >= 1.0f ? "1/4" : beats >= 0.5f ? "1/8" : beats >= 0.25f ? "1/16" : "1/32";
 }
-void fmt_perf_skip(int v, char *out) {        // "1/8", then the tone's pitch: "110HZ"
+void fmt_perf_skip(int v, char *out, int size, void *) {        // "1/8", then the tone's pitch: "110HZ"
     float hz;
     const float beats = Perform::skip_beats(float(v) * 0.01f, &hz);
-    if (beats > 0) Line(beats_name(beats)).copy_to(out, 13);
-    else Line().number(int(hz + 0.5f)).add("HZ").copy_to(out, 13);
+    if (beats > 0) Line(beats_name(beats)).copy_to(out, size);
+    else Line().number(int(hz + 0.5f)).add("HZ").copy_to(out, size);
 }
-void fmt_perf_reverse(int v, char *out) { Line(beats_name(Perform::reverse_beats(float(v) * 0.01f))).copy_to(out, 13); }
-void fmt_perf_seek(int v, char *out) { Line(beats_name(Perform::seek_beats(float(v) * 0.01f))).copy_to(out, 13); }
+void fmt_perf_reverse(int v, char *out, int size, void *) { Line(beats_name(Perform::reverse_beats(float(v) * 0.01f))).copy_to(out, size); }
+void fmt_perf_seek(int v, char *out, int size, void *) { Line(beats_name(Perform::seek_beats(float(v) * 0.01f))).copy_to(out, size); }
 }  // namespace
 
 // The segment length labels depend on the mode; the app keeps this up to date.
 int g_segment_mode = 0;
 namespace {
-void fmt_drift(int v, char *out) {            // how often each track moves: "5MIN", "42S"
+void fmt_drift(int v, char *out, int size, void *) {            // how often each track moves: "5MIN", "42S"
     const int s = int(drift_seconds(v) + 0.5f);
-    if (v <= 0) Line("OFF").copy_to(out, 13);
-    else if (s >= 100) Line().number((s + 30) / 60).add("MIN").copy_to(out, 13);
-    else Line().number(s).add('S').copy_to(out, 13);
+    if (v <= 0) Line("OFF").copy_to(out, size);
+    else if (s >= 100) Line().number((s + 30) / 60).add("MIN").copy_to(out, size);
+    else Line().number(s).add('S').copy_to(out, size);
 }
-void fmt_segment(int v, char *out) {
-    if (g_segment_mode && kSegAbsoluteMs[v] >= 1000) Line().number(kSegAbsoluteMs[v] / 1000).add('S').copy_to(out, 13);
-    else if (g_segment_mode) Line().number(kSegAbsoluteMs[v]).add("MS").copy_to(out, 13);
-    else Line("1/").number(kSegRelativeDivisors[v > 4 ? 4 : v]).copy_to(out, 13);
+void fmt_segment(int v, char *out, int size, void *) {
+    if (g_segment_mode && kSegAbsoluteMs[v] >= 1000) Line().number(kSegAbsoluteMs[v] / 1000).add('S').copy_to(out, size);
+    else if (g_segment_mode) Line().number(kSegAbsoluteMs[v]).add("MS").copy_to(out, size);
+    else Line("1/").number(kSegRelativeDivisors[v > 4 ? 4 : v]).copy_to(out, size);
 }
 }  // namespace
 
@@ -166,25 +166,25 @@ const Param kTrackParams[kTrackParamCount] = {
     {"INSERT MIX", 0, 100, 50, nullptr, nullptr, "%"},
 };
 namespace {
-void fmt_note(float hz, char *out) {          // "A4"
+void fmt_note(float hz, char *out, int size) {          // "A4"
     static const char *const kNotes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     const int note = int(12.0f * enaga::dsp::log2(hz * (1.0f / 440.0f)) + 69.5f);
-    Line(kNotes[note % 12]).number(note / 12 - 1).copy_to(out, 13);
+    Line(kNotes[note % 12]).number(note / 12 - 1).copy_to(out, size);
 }
-void fmt_chime_note(int v, char *out) { fmt_note(chime_hz(float(v) * 0.01f), out); }
-void fmt_tone_note(int v, char *out) { fmt_note(tone_hz(float(v) * 0.01f), out); }
-void fmt_seconds(float s, char *out) {
-    if (s < 1.0f) Line(".").number(int(s * 10.0f + 0.5f) > 9 ? 9 : int(s * 10.0f + 0.5f)).add('S').copy_to(out, 13);
-    else Line().fixed(int(s * 10.0f + 0.5f), 1).add('S').copy_to(out, 13);
+void fmt_chime_note(int v, char *out, int size, void *) { fmt_note(chime_hz(float(v) * 0.01f), out, size); }
+void fmt_tone_note(int v, char *out, int size, void *) { fmt_note(tone_hz(float(v) * 0.01f), out, size); }
+void fmt_seconds(float s, char *out, int size) {
+    if (s < 1.0f) Line(".").number(int(s * 10.0f + 0.5f) > 9 ? 9 : int(s * 10.0f + 0.5f)).add('S').copy_to(out, size);
+    else Line().fixed(int(s * 10.0f + 0.5f), 1).add('S').copy_to(out, size);
 }
-void fmt_chime_ring(int v, char *out) { fmt_seconds(chime_ring_s(float(v) * 0.01f), out); }
-void fmt_tone_hold(int v, char *out) {
+void fmt_chime_ring(int v, char *out, int size, void *) { fmt_seconds(chime_ring_s(float(v) * 0.01f), out, size); }
+void fmt_tone_hold(int v, char *out, int size, void *) {
     const float s = tone_hold_s(float(v) * 0.01f);
-    if (s <= 0) Line("STAY").copy_to(out, 13);
-    else fmt_seconds(s, out);
+    if (s <= 0) Line("STAY").copy_to(out, size);
+    else fmt_seconds(s, out, size);
 }
-void fmt_twin_drift(int v, char *out) { Line().fixed(int(twin_drift(float(v) * 0.01f) * 1000.0f + 0.5f), 1).add('%').copy_to(out, 13); }
-void fmt_dust_rate(int v, char *out) { Line().number(int(dust_rate(float(v) * 0.01f) + 0.5f)).add("/S").copy_to(out, 13); }
+void fmt_twin_drift(int v, char *out, int size, void *) { Line().fixed(int(twin_drift(float(v) * 0.01f) * 1000.0f + 0.5f), 1).add('%').copy_to(out, size); }
+void fmt_dust_rate(int v, char *out, int size, void *) { Line().number(int(dust_rate(float(v) * 0.01f) + 0.5f)).add("/S").copy_to(out, size); }
 }  // namespace
 
 enaga::ui::Param insert_param(int type, int p) {
@@ -268,4 +268,4 @@ const Param kGlobalParams[kGlobalParamCount] = {
 }  // namespace ceremony
 
 // Used by fmt_bipolar_pct's users (the modulation routing page).
-namespace ceremony { void format_depth(int v, char *out) { fmt_bipolar_pct(v, out); } }
+namespace ceremony { void format_depth(int v, char *out, int size, void *) { fmt_bipolar_pct(v, out, size); } }

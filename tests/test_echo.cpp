@@ -88,9 +88,9 @@ int main() {
 
     {   // The TIME dial: 1/8D at 120 BPM is 375 ms; the dial's ms; 1/4D at 30 BPM (3 s) halved twice to fit.
         char text[13];
-        fmt_delay_time(7, text);
+        fmt_delay_time(7, text, sizeof text, nullptr);
         t.check("1/8D on the dial", std::string(text) == "1/8D");
-        fmt_delay_time(kDelaySynced + 24, text);
+        fmt_delay_time(kDelaySynced + 24, text, sizeof text, nullptr);
         t.check("250 ms on the dial", std::string(text) == "250MS");
         t.near("1/8D at 120 BPM", delay_time_s(7, 120.0f), 0.375, 1e-6);
         t.near("1/4D at 30 BPM fitted", Echo::fit(delay_time_s(9, 30.0f)), 0.75, 1e-6);

@@ -62,14 +62,14 @@ enum GlobalParam {
 extern const char *const kQuantizeNames[4];   // "OFF", "STEP", "BEAT", "BAR"
 extern const int kQuantizeTicks[4];           // a STEP is a 1/16
 extern const enaga::ui::Param kGlobalParams[kGlobalParamCount];
-void fmt_decay(int value, char *out);         // "2.4S"
-void fmt_space_rate(int value, char *out);    // "16K"
+void fmt_decay(int value, char *out, int size, void *);       // "2.4S"
+void fmt_space_rate(int value, char *out, int size, void *);  // "16K"
 float reverb_decay_s(int value);       // REVERB DECAY (0-100) to seconds, 0.2-12
 float reverb_rate_hz(int value);       // REVERB RATE (0-100) to Hz, 4,000-24,000
 // DELAY TIME: the left of the dial note values (kDelaySynced of them, 1/32 to 1/4D), the right 10-1000 ms.
 constexpr int kDelaySynced = 10;
-void fmt_delay_time(int value, char *out);    // "1/8D", "250MS"
-void fmt_delay_ms(int ms, char *out);         // "375MS", "1.2S"
+void fmt_delay_time(int value, char *out, int size, void *);  // "1/8D", "250MS"
+void fmt_delay_ms(int ms, char *out, int size);               // "375MS", "1.2S"
 float delay_time_s(int value, float bpm);     // seconds (synced ones not yet fitted to the line: Echo::fit)
 extern const int kSegRelativeDivisors[5];     // 1/256 .. 1/16 of the sample
 extern const int kSegAbsoluteMs[8];
@@ -79,6 +79,6 @@ float cutoff_hz(float value);          // 0-200 -> 50-15000 Hz, exponential
 float decimate_hz(float value);        // 0-200 -> 100-48000 Hz, exponential
 
 extern int g_segment_mode;                   // 0 relative, 1 absolute: how SEG MIN / MAX are shown
-void format_depth(int value, char *out);     // "+50%"
+void format_depth(int value, char *out, int size, void *);    // "+50%"
 
 }  // namespace ceremony
