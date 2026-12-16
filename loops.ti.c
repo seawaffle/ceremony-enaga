@@ -502,3 +502,48 @@ void cer_chime(float *restrict l, float *restrict r, int n, const float *restric
     state[4] = p2; state[5] = q2; state[6] = p3; state[7] = q3;
     state[8] = last;
 }
+
+void cer_halo_in(const float *restrict x_l, const float *restrict x_r, const float *restrict t_l,
+                 const float *restrict t_r, float in, float fb, float *restrict v_l, float *restrict v_r, int n) {
+    for (int i = 0; i < n; i++) {
+        v_l[i] = in * x_l[i] + fb * t_l[i];
+        v_r[i] = in * x_r[i] + fb * t_r[i];
+    }
+}
+
+void cer_halo_out(const float *restrict w_l, const float *restrict w_r, float *restrict l, float *restrict r, float mix,
+                  int n) {
+    for (int i = 0; i < n; i++) {
+        float a = w_l[i], b = w_r[i];
+        a = a > 1.5f ? 1.5f : a < -1.5f ? -1.5f : a;
+        b = b > 1.5f ? 1.5f : b < -1.5f ? -1.5f : b;
+        a -= a * a * a * (1.0f / 6.75f);
+        b -= b * b * b * (1.0f / 6.75f);
+        l[i] += (a - l[i]) * mix;
+        r[i] += (b - r[i]) * mix;
+    }
+}
+
+void cer_vowel(float *restrict l, float *restrict r, int n, const float *restrict k, float *restrict state, float dry,
+               float wet) {
+    const float b0 = k[0], a10 = k[1], a20 = k[2], b1 = k[3], a11 = k[4], a21 = k[5], b2 = k[6], a12 = k[7], a22 = k[8];
+    for (int side = 0; side < 2; side++) {
+        float *restrict x = side ? r : l;
+        float *s = state + 12 * side;
+        float x1 = s[0], x2 = s[1];
+        float p0 = s[2], q0 = s[3], p1 = s[6], q1 = s[7], p2 = s[10], q2 = s[11];
+        for (int i = 0; i < n; i++) {
+            const float in = x[i], d = in - x2;
+            const float y0 = b0 * d - a10 * p0 - a20 * q0;
+            const float y1 = b1 * d - a11 * p1 - a21 * q1;
+            const float y2 = b2 * d - a12 * p2 - a22 * q2;
+            q0 = p0; p0 = y0;
+            q1 = p1; p1 = y1;
+            q2 = p2; p2 = y2;
+            x2 = x1; x1 = in;
+            x[i] = dry * in + wet * (y0 + y1 + y2 + 1e-18f);
+        }
+        s[0] = x1; s[1] = x2;
+        s[2] = p0; s[3] = q0; s[6] = p1; s[7] = q1; s[10] = p2; s[11] = q2;
+    }
+}

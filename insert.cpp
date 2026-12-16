@@ -13,6 +13,25 @@ constexpr uint32_t kMask = Insert::kRing - 1;
 constexpr int kSwap = 2400;                  // TONE: 50 ms from one window to the next
 constexpr int kEnough = 4096;                // frames a ring needs before a window is caught from it: 85 ms
 
+// HALO, a side's lines in TONE's memory: four diffusers (allpasses) and the loop's line, each a power of two. The left
+// and right take other lengths (primes), so the two sides blur apart. Each reads `back` frames behind where it writes:
+// at least a block, and a block short of its size.
+constexpr uint32_t kHaloSizes[5] = {256, 512, 1024, 2048, 4096};
+constexpr uint32_t kHaloSide = 256 + 512 + 1024 + 2048 + 4096;                 // floats a side: 7,936
+constexpr uint32_t kHaloBack[2][5] = {{181, 431, 863, 1747, 3307}, {167, 443, 887, 1693, 3539}};
+// Frames once round the loop, as the tail hears it: the lines' 6,650 (the sides' mean), and the diffusers holding the
+// lows back longer than the highs (an allpass's delay at DC is (1 + g) / (1 - g) its length). Measured: the tail falls
+// as fast as BLUR says from a third of the way on (tests/test_insert.cpp).
+constexpr float kHaloLoop = 9500.0f;
+constexpr float kHaloDiffuse = 0.6f;
+static_assert(2 * kHaloSide * sizeof(float) <= 2 * 2 * Insert::kRing * sizeof(int16_t), "HALO fits in TONE's rings");
+
+// VOWEL: the formants of U O A E I (a man's voice, Hz), and how loud the second and third are against the first.
+constexpr float kVowels[5][3] = {{300, 870, 2240}, {570, 840, 2410}, {730, 1090, 2440}, {530, 1840, 2480},
+                                 {270, 2290, 3010}};
+constexpr float kFormantGain[3] = {1.0f, 0.5f, 0.25f}, kFormantWidth[3] = {80.0f, 100.0f, 120.0f};   // Hz
+constexpr float kVowelMakeup = 3.0f;         // a voice through three narrow bands is quieter than the track
+
 // The modes of a free bar: what a glockenspiel's or a music box's are.
 constexpr float kRatio[Insert::kPartials] = {1.0f, 2.756f, 5.404f, 8.933f};
 constexpr float kShare[Insert::kPartials] = {1.0f, 0.55f, 0.3f, 0.15f};
@@ -46,6 +65,15 @@ float twin_drift(float a) { return 0.06f * a * a; }
 float dust_rate(float a) { return exp2(8.644f * a); }
 float tone_hz(float a) { return pentatonic(a, 15, 27.5f); }
 float tone_hold_s(float b) { return b >= 0.995f ? 0.0f : 0.12f * exp2(6.06f * b); }
+float halo_blur_s(float a) { return 0.3f * exp2(5.0f * clamp(a, 0.0f, 1.0f)); }
+float halo_soft_hz(float b) { return 12000.0f * exp2(-3.3219f * clamp(b, 0.0f, 1.0f)); }
+float vowel_scale(float b) { return 0.7f * exp2(1.3626f * clamp(b, 0.0f, 1.0f)); }
+void vowel_formants(float a, float *hz) {
+    const float x = clamp(a, 0.0f, 1.0f) * 4.0f;
+    const int k = x >= 4.0f ? 3 : int(x);
+    const float t = x - float(k);
+    for (int f = 0; f < 3; f++) hz[f] = kVowels[k][f] + (kVowels[k + 1][f] - kVowels[k][f]) * t;
+}
 
 bool Insert::init(uint32_t seed) {
     start_seed_ = seed ? seed : 1u;
@@ -56,6 +84,10 @@ bool Insert::init(uint32_t seed) {
 }
 
 void Insert::reset() {
+    halo_at_ = halo_fill_ = 0;               // its tail, gone (what is older than this, HALO reads as silence)
+    halo_lp_[0] = halo_lp_[1] = 0.0f;
+    vowel_a_ = vowel_b_ = -1.0f;
+    for (float &x : vowel_state_) x = 0.0f;
     seed_ = start_seed_;
     note_ = ring_s_ = -1.0f;
     for (float &x : chime_state_) x = 0.0f;
@@ -84,6 +116,8 @@ void Insert::before(int type, float a, float b, float mix, float *l, float *r, i
 }
 
 void Insert::after(int type, float a, float b, float mix, float *l, float *r, int n) {
+    if (type == kInsertHalo) { halo(a, b, mix, l, r, n); return; }
+    if (type == kInsertVowel) { vowel(a, b, mix, l, r, n); return; }
     if (type != kInsertChime) return;
     const float hz = chime_hz(a), ring = chime_ring_s(b);
     if (hz != note_ || ring != ring_s_) {
@@ -188,6 +222,68 @@ void Insert::tone(float a, float b, float mix, float *l, float *r, int n) {
         for (int i = 0; i < n; i++) x[i] += (wet[i] - x[i]) * mix;
     }
     swap_ = swap_ > n ? swap_ - n : 0;
+}
+
+// HALO: the track and the loop's tail go through four diffusers into the loop's line; its tail comes round once in
+// about 140 ms, lowpassed (SOFT) and down by what makes BLUR's time to -60 dB. What goes in is scaled so a steady sound
+// comes out about as loud however long the blur.
+void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
+    if (!rings_) return;
+    float *mem = reinterpret_cast<float *>(rings_);
+    const float fb = exp2(-9.97f * kHaloLoop * reciprocal(halo_blur_s(a) * kRate));
+    const float in = enaga::dsp::sqrt(1.0f - fb * fb);
+    const float coeff = 1.0f - exp2(-9.0647f * halo_soft_hz(b) * (1.0f / kRate));   // 1 - e^(-2 pi f / rate)
+    float tail[2][ENAGA_BLOCK_FRAMES], v[2][ENAGA_BLOCK_FRAMES];
+    const uint32_t at = halo_at_;
+    if (halo_fill_ < kHaloSizes[4]) {   // since reset: what this block reads that wasn't written since, zeroed first
+        for (int side = 0; side < 2; side++) {
+            float *lines = mem + side * kHaloSide;
+            for (int k = 0; k < 5; k++) {
+                const uint32_t back = kHaloBack[side][k], mask = kHaloSizes[k] - 1;
+                for (uint32_t i = 0; int(i) < n && back > halo_fill_ + i; i++) lines[(at + i - back) & mask] = 0.0f;
+                lines += kHaloSizes[k];
+            }
+        }
+        halo_fill_ += uint32_t(n);
+    }
+    for (int side = 0; side < 2; side++) {
+        const float *line = mem + side * kHaloSide + (kHaloSide - kHaloSizes[4]);
+        for (int i = 0; i < n; i++) tail[side][i] = line[(at + uint32_t(i) - kHaloBack[side][4]) & (kHaloSizes[4] - 1)];
+    }
+    cer_echo_tone(tail[0], tail[1], n, coeff, halo_lp_);
+    cer_halo_in(l, r, tail[0], tail[1], in, fb, v[0], v[1], n);
+    for (int side = 0; side < 2; side++) {
+        float *lines = mem + side * kHaloSide;
+        for (int k = 0; k < 4; k++) {
+            cer_space_allpass(lines, kHaloSizes[k] - 1, at, kHaloBack[side][k], kHaloDiffuse, v[side], n);
+            lines += kHaloSizes[k];
+        }
+        for (int i = 0; i < n; i++) lines[(at + uint32_t(i)) & (kHaloSizes[4] - 1)] = v[side][i];
+    }
+    cer_halo_out(v[0], v[1], l, r, mix, n);
+    halo_at_ = at + uint32_t(n);
+}
+
+// VOWEL: three band-passes side by side (0 dB at their peaks), each formant's width growing with SIZE as a mouth's do.
+void Insert::vowel(float a, float b, float mix, float *l, float *r, int n) {
+    if (a != vowel_a_ || b != vowel_b_) {
+        vowel_a_ = a;
+        vowel_b_ = b;
+        float hz[3];
+        vowel_formants(a, hz);
+        const float scale = vowel_scale(b);
+        for (int f = 0; f < 3; f++) {
+            const float fr = clamp(hz[f] * scale, 50.0f, 16000.0f);
+            const float half = enaga::dsp::sin(3.14159265f * fr * (1.0f / kRate));   // sin(w / 2)
+            const float sin_w = 2.0f * half * enaga::dsp::sqrt(1.0f - half * half), cos_w = 1.0f - 2.0f * half * half;
+            const float alpha = sin_w * kFormantWidth[f] * scale * reciprocal(2.0f * fr);
+            const float norm = reciprocal(1.0f + alpha);
+            vowel_k_[3 * f] = kVowelMakeup * kFormantGain[f] * alpha * norm;
+            vowel_k_[3 * f + 1] = -2.0f * cos_w * norm;
+            vowel_k_[3 * f + 2] = (1.0f - alpha) * norm;
+        }
+    }
+    cer_vowel(l, r, n, vowel_k_, vowel_state_, 1.0f - mix, mix);
 }
 
 }  // namespace ceremony

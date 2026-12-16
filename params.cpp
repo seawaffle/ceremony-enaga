@@ -92,7 +92,7 @@ const char *const kRanges[] = {"BI", "UNI"};
 const char *const kScales[] = {"OFF", "CHROM", "MAJOR", "MINOR", "PMAJ", "PMIN"};
 const char *const kSegModes[] = {"REL", "ABS"};
 const char *const kOffOn[] = {"OFF", "ON"};
-const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TONE"};
+const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TONE", "HALO", "VOWEL"};
 
 }  // namespace
 
@@ -203,6 +203,15 @@ void fmt_tone_hold(int v, char *out, int size, void *) {
 }
 void fmt_twin_drift(int v, char *out, int size, void *) { Line().fixed(int(twin_drift(float(v) * 0.01f) * 1000.0f + 0.5f), 1).add('%').copy_to(out, size); }
 void fmt_dust_rate(int v, char *out, int size, void *) { Line().number(int(dust_rate(float(v) * 0.01f) + 0.5f)).add("/S").copy_to(out, size); }
+void fmt_halo_blur(int v, char *out, int size, void *) { fmt_seconds(halo_blur_s(float(v) * 0.01f), out, size); }
+void fmt_vowel(int v, char *out, int size, void *) {   // the nearest vowel; "OA" on the way from one to the next
+    static const char kLetters[] = "UOAEI";
+    const int k = v * 4 / 100, part = v * 4 % 100;
+    char text[3] = {kLetters[k], 0, 0};
+    if (k < 4 && part >= 25 && part < 75) text[1] = kLetters[k + 1];
+    else if (k < 4 && part >= 75) text[0] = kLetters[k + 1];
+    Line(text).copy_to(out, size);
+}
 }  // namespace
 
 enaga::ui::Param insert_param(int type, int p) {
@@ -212,6 +221,8 @@ enaga::ui::Param insert_param(int type, int p) {
         {.name = "DRIFT", .min = 0, .max = 100, .initial = 50, .format = fmt_twin_drift},
         {.name = "DENSITY", .min = 0, .max = 100, .initial = 50, .format = fmt_dust_rate},
         {.name = "PITCH", .min = 0, .max = 100, .initial = 50, .format = fmt_tone_note},
+        {.name = "BLUR", .min = 0, .max = 100, .initial = 50, .format = fmt_halo_blur},
+        {.name = "VOWEL", .min = 0, .max = 100, .initial = 50, .format = fmt_vowel},
     };
     static const Param kB[kInsertTypes] = {
         {.name = "", .min = 0, .max = 0, .initial = 0},
@@ -219,6 +230,8 @@ enaga::ui::Param insert_param(int type, int p) {
         {.name = "WIDTH", .min = 0, .max = 100, .initial = 50, .unit = "%"},
         {.name = "GRAIN", .min = 0, .max = 100, .initial = 50, .unit = "%"},
         {.name = "HOLD", .min = 0, .max = 100, .initial = 50, .format = fmt_tone_hold},
+        {.name = "SOFT", .min = 0, .max = 100, .initial = 50, .unit = "%"},
+        {.name = "SIZE", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     };
     const int t = type < 0 || type >= kInsertTypes ? 0 : type;
     return p == kInsertA ? kA[t] : kB[t];

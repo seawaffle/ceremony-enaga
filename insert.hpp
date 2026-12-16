@@ -2,6 +2,8 @@
 // tuned to a note, that every cut strikes (after the colour chain and the filter). DUST: crackle and hiss that come and
 // go with the track's own level, like its surface (before them, so it is coloured with it). TONE: a window of 5-36 ms
 // of the track held and crossfaded into a drone at the window's pitch, a new one caught now and then (before them).
+// HALO: every cut smeared into a soft, blurred pad, a small diffuse room of the track's own (after them, with CHIME).
+// VOWEL: three formants, a voice's: the track sung through a mouth from U to I, big or toy-sized (after them).
 // TWIN, a second playhead, is the Engine's: it needs the sample. Every knob is open to the modulators. Audio context,
 // except init.
 #pragma once
@@ -12,16 +14,22 @@
 
 namespace ceremony {
 
-enum InsertType { kInsertOff, kInsertChime, kInsertTwin, kInsertDust, kInsertTone, kInsertTypes };
+enum InsertType { kInsertOff, kInsertChime, kInsertTwin, kInsertDust, kInsertTone, kInsertHalo, kInsertVowel,
+                  kInsertTypes };
 
-// What the knobs are, for each type. A: CHIME NOTE, TWIN DRIFT, DUST DENSITY, TONE PITCH. B: CHIME RING, TWIN WIDTH, DUST
-// GRAIN, TONE HOLD. Both 0-100 (here 0-1); the third is MIX.
+// What the knobs are, for each type. A: CHIME NOTE, TWIN DRIFT, DUST DENSITY, TONE PITCH, HALO BLUR, VOWEL VOWEL. B: CHIME
+// RING, TWIN WIDTH, DUST GRAIN, TONE HOLD, HALO SOFT, VOWEL SIZE. Both 0-100 (here 0-1); the third is MIX.
 float chime_hz(float a);          // a pentatonic, 110 Hz - 3.5 kHz
 float chime_ring_s(float b);      // 0.1-6.4 s to -60 dB
 float twin_drift(float a);        // how much faster the twin is: 0-0.06
 float dust_rate(float a);         // crackles a second, 1-400
 float tone_hz(float a);           // a pentatonic, 27.5 - 220 Hz
 float tone_hold_s(float b);       // 0.12-8 s; 0: for good
+float halo_blur_s(float a);       // how long the smear lasts, to -60 dB: 0.3-9.6 s
+float halo_soft_hz(float b);      // the lowpass in its loop: 12 kHz (clear) down to 1.2 kHz (soft)
+float vowel_scale(float b);       // the formants times 0.7 (a big voice) to 1.8 (a toy's)
+// The three formants of VOWEL's A (U O A E I across 0-1, gliding between), in Hz, before SIZE scales them.
+void vowel_formants(float a, float *hz);
 
 class Insert {
 public:
@@ -39,6 +47,8 @@ private:
     float random();
     void dust(float a, float b, float mix, float *l, float *r, int n);
     void tone(float a, float b, float mix, float *l, float *r, int n);
+    void halo(float a, float b, float mix, float *l, float *r, int n);
+    void vowel(float a, float b, float mix, float *l, float *r, int n);
 
     uint32_t start_seed_ = 1, seed_ = 1;
     int type_ = kInsertOff;
@@ -58,6 +68,13 @@ private:
     bool first_ = false;                      // the crossfade is from silence
     float caught_ = 0;                        // how loud it was
     RingHead heads_[2], old_heads_[2];
+    // HALO: its lines are TONE's rings' memory, as floats (one type at a time)
+    uint32_t halo_at_ = 0, halo_fill_ = 0;   // frames written since reset, up to the longest line
+    float halo_lp_[2] = {};
+    // VOWEL
+    float vowel_a_ = -1, vowel_b_ = -1;
+    float vowel_k_[9] = {};                   // b0 a1 a2 for each formant
+    float vowel_state_[24] = {};              // 12 a side: x1 x2, then each formant's y1 y2 at 2, 6, 10
 };
 
 }  // namespace ceremony

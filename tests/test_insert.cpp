@@ -1,6 +1,7 @@
 // The COLOUR screen's inserts (insert.cpp, and TWIN in engine.cpp): CHIME rings at its note for its time, however long
 // and loud the track; DUST ticks as often as it says and falls quiet with the track; TONE drones at its pitch through
-// silences and catches new windows without a click; TWIN is the segment again, a little faster.
+// silences and catches new windows without a click; TWIN is the segment again, a little faster. HALO smears a cut for
+// its BLUR and starts from silence; VOWEL sings at its formants.
 #include <enaga/testing.hpp>
 
 #include <cmath>
@@ -124,6 +125,84 @@ int main() {
         ins.recatch();
         kept = run(ins, kInsertTone, 1.0f, 1.0f, 1.0f, 1000, high);
         t.check("TONE STAY: kept, then caught anew", before > 0.1f && level_at(kept, 220, 40000, 12000) < 0.02f * before);
+    }
+
+    // HALO: a click, smeared over its BLUR (to -60 dB); then a loud drone at the longest, bounded and about as loud.
+    auto rms = [](const std::vector<float> &x, size_t from, size_t n) {
+        double e = 0;
+        for (size_t i = from; i < from + n; i++) e += double(x[i]) * x[i];
+        return float(std::sqrt(e / double(n)));
+    };
+    for (float blur : {0.0f, 0.5f, 1.0f}) {
+        ins.reset();
+        const float s = halo_blur_s(blur);
+        const auto y = run(ins, kInsertHalo, blur, 0.0f, 1.0f, int(s * 750.0f) + 400, [](int i) { return i == 100 ? 0.9f : 0.0f; });
+        // windows a tenth of the time long, from a tenth in, a third in (-20 dB from there: 60 dB over the whole time)
+        // and at the end (-40 dB from the third)
+        const size_t w = size_t(s * 4800.0f);
+        const float early = rms(y, w, w), mid = rms(y, size_t(s * 16000.0f), w), after = rms(y, size_t(s * 48000.0f), w);
+        const double fall = 20 * std::log10(double(after / mid));
+        std::printf("HALO %.1f s: %.5f early, %.5f at a third (%.1f dB), %.6f at the end (%.1f dB from the third)\n", double(s), double(early),
+                    double(mid), 20 * std::log10(double(mid / early)), double(after), fall);
+        t.check("HALO: smears the click over its blur", mid > 0.02f * early && fall < -20.0 && fall > -55.0);
+    }
+    {
+        ins.reset();
+        // A drone sliding slowly through its resonances (one loop rings at some pitches): bounded.
+        const auto y = run(ins, kInsertHalo, 1.0f, 0.0f, 1.0f, 15000, [](int i) { return float(0.9 * std::sin(2 * kPi * (100.0 + i * 0.0005) * i / 48000.0)); });
+        std::printf("HALO 9.6 s on a 0.9 sliding drone: peak %.3f\n", double(peak(y, 0, y.size())));
+        t.check("HALO on a drone: bounded", peak(y, 0, y.size()) <= 1.0f);
+        for (float blur : {0.0f, 1.0f}) {   // and noise comes out about as loud
+            ins.reset();
+            noise_seed = 9;
+            const auto z = run(ins, kInsertHalo, blur, 0.5f, 1.0f, 6000, [](int) { return 0.3f * noise(); });
+            const float in = float(0.3 / std::sqrt(3.0)), out = rms(z, 48000 * 6, 48000);
+            std::printf("HALO %.1f s on noise: %.3f rms against %.3f\n", double(halo_blur_s(blur)), double(out), double(in));
+            t.check("HALO: about as loud", out > 0.5f * in && out < 2.0f * in);
+        }
+        // TONE's rings are HALO's lines: after TONE, HALO starts from silence, and from_top's reset silences it.
+        ins.reset();
+        noise_seed = 3;
+        run(ins, kInsertTone, 0.5f, 1.0f, 1.0f, 1500, [](int) { return 0.9f * noise(); });
+        const auto q = run(ins, kInsertHalo, 1.0f, 0.0f, 1.0f, 750, [](int) { return 0.0f; });
+        t.check("HALO after TONE: silent", peak(q, 0, q.size()) == 0.0f);
+        run(ins, kInsertHalo, 1.0f, 0.0f, 1.0f, 750, [](int) { return 0.9f * noise(); });
+        ins.reset();
+        const auto z = run(ins, kInsertHalo, 1.0f, 0.0f, 1.0f, 750, [](int) { return 0.0f; });
+        t.check("HALO after reset: its tail gone", peak(z, 0, z.size()) == 0.0f);
+        const auto dry = run(ins, kInsertHalo, 0.5f, 0.5f, 0.0f, 10, [](int i) { return float(i % 64) * 0.01f; });
+        bool same = true;
+        for (int i = 0; i < 640; i++) same = same && dry[size_t(i)] == float(i % 64) * 0.01f;
+        t.check("HALO MIX 0: the track alone", same);
+    }
+
+    // VOWEL: noise through it, louder at the formants than between them; A moves them; loud noise stays in bounds.
+    for (float v : {0.0f, 0.5f, 1.0f}) {
+        ins.reset();
+        noise_seed = 5;
+        const auto y = run(ins, kInsertVowel, v, 0.3f, 1.0f, 1500, [](int) { return 0.5f * noise(); });
+        float hz[3];
+        vowel_formants(v, hz);
+        const float scale = vowel_scale(0.3f), f1 = hz[0] * scale, f2 = hz[1] * scale;
+        float at1 = 0, at2 = 0, low = 0, gap = 0;
+        for (int k = 0; k < 12; k++) {   // averaged over windows: noise is noisy
+            const size_t from = 4800 + size_t(k) * 4800;
+            at1 += level_at(y, f1, from, 4800);
+            at2 += level_at(y, f2, from, 4800);
+            low += level_at(y, f1 * 0.5, from, 4800);
+            gap += level_at(y, std::sqrt(f1 * f2), from, 4800) * (f2 > 1.6f * f1);
+        }
+        std::printf("VOWEL %.1f: F1 %.0f Hz %.4f, F2 %.0f Hz %.4f, an octave under F1 %.4f, between %.4f, peak %.3f\n", double(v), double(f1), double(at1),
+                    double(f2), double(at2), double(low), double(gap), double(peak(y, 0, y.size())));
+        t.check("VOWEL: sings at its formants", at1 > 3.0f * low && at2 > 2.0f * low && (gap == 0.0f || at1 > 1.5f * gap));
+        t.check("VOWEL: in bounds", peak(y, 0, y.size()) < 1.0f);
+    }
+    {
+        ins.reset();
+        const auto dry = run(ins, kInsertVowel, 0.5f, 0.5f, 0.0f, 10, [](int i) { return float(i % 64) * 0.01f; });
+        bool same = true;
+        for (int i = 0; i < 640; i++) same = same && dry[size_t(i)] == float(i % 64) * 0.01f;
+        t.check("VOWEL MIX 0: the track alone", same);
     }
 
     // TWIN in the engine: a 1 kHz drone, apart: the first on the left as it was, the twin on the right, 1.5 % up.

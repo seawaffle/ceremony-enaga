@@ -2296,6 +2296,31 @@ private:
             }
             break;
         }
+        case kInsertHalo: {    // a glow, as wide as the blur is long, its rings closer the softer it is
+            const int reach = 6 + int(a * float(h / 2 - 9)), gap = 1 + int((1.0f - b) * 3.0f);   // (clear of the line above)
+            const float glow = 0.4f + 0.6f * loud;
+            for (int rad = reach; rad >= 2; rad -= gap) canvas.circle(64, mid, rad, uint8_t(1 + int(float(lit) * glow * float(reach - rad) / float(reach))));
+            canvas.disc(64, mid, 2, 15);
+            break;
+        }
+        case kInsertVowel: {   // the mouth: its three formants over a log axis (CHIME's), as tall as the track is loud
+            float hz[3];
+            vowel_formants(a, hz);
+            const float scale = vowel_scale(b), tall = float(h - 6) * (0.5f + 0.5f * loud);
+            gfx::dots(canvas, 0, y0 + h, 128, 4, 3);
+            for (int x = 0; x < 128; x++) {
+                const float f = 100.0f * enaga::dsp::exp2(float(x) * (7.35f / 110.0f));
+                float most = 0.0f;
+                for (int k = 0; k < 3; k++) {
+                    const float off = (f - hz[k] * scale) * enaga::dsp::reciprocal(1.5f * (80.0f + 20.0f * float(k)) * scale);
+                    const float g = (k == 0 ? 1.0f : k == 1 ? 0.6f : 0.4f) * enaga::dsp::reciprocal(1.0f + off * off);
+                    most = g > most ? g : most;
+                }
+                const int up = int(most * tall);
+                if (up > 0) gfx::vline(canvas, x, y0 + h - up, up, most > 0.5f ? lit : lit / 2 + 1);
+            }
+            break;
+        }
         default:
             gfx::dither(canvas, 0, y0, 128, h, 0.08f, 3);
             gfx::tiny(canvas, (128 - gfx::tiny_width("KNOB A: CHOOSE AN INSERT")) / 2, mid - 2, "KNOB A: CHOOSE AN INSERT", 8);

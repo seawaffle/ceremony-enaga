@@ -192,6 +192,8 @@ D, **MIX**, is how much of it there is. A modulator can move all but the type.
 | **TWIN** | A second playhead, slightly faster, so the two slide out of phase | DRIFT, how much faster | WIDTH, the first to the left, the twin to the right |
 | **DUST** | Crackle and hiss that rise and fall with the track | DENSE, crackles a second | GRAIN, dull to sharp |
 | **TONE** | A tiny window of the track held as a glassy drone | PITCH, A0 to A3 | HOLD, how long before it catches a new window; STAY: never, until the track gets a new segment |
+| **HALO** | Every cut smeared into a soft, blurred pad that hangs after it | BLUR, how long the smear takes to fade, 0.3 to 9.6 seconds | SOFT, clear to soft and dark |
+| **VOWEL** | The track sung through a mouth: three formants, like a voice's | VOWEL, U O A E I, gliding between them | SIZE, a big voice to a toy's |
 
 <br clear="right">
 

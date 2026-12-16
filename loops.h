@@ -102,6 +102,16 @@ void cer_ring_read(const int16_t *ring, uint32_t mask, uint32_t pos, int dir, ui
 void cer_chime(float *l, float *r, int n, const float *a1, const float *a2, const float *gain, float *state, float dry,
                float wet);
 
+// The HALO insert (insert.cpp): what goes into its diffusers, v = x in + t fb, a side each; and its output, x + (w - x)
+// mix, w softly limited (a cubic from 1 up to 1.5, where it holds: a long blur on a loud drone can't run away).
+void cer_halo_in(const float *x_l, const float *x_r, const float *t_l, const float *t_r, float in, float fb, float *v_l,
+                 float *v_r, int n);
+void cer_halo_out(const float *w_l, const float *w_r, float *l, float *r, float mix, int n);
+
+// The VOWEL insert (insert.cpp): three band-passes in parallel on both sides, k = b0 a1 a2 each (b1 0, b2 -b0); state:
+// 12 a side (left, right): x1 x2, then each formant's y1 y2 at 2, 6, 10; l, r become dry x themselves + wet x the sum.
+void cer_vowel(float *l, float *r, int n, const float *k, float *state, float dry, float wet);
+
 #ifdef __cplusplus
 }
 #endif

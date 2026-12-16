@@ -262,7 +262,16 @@ each, 1.8 % for four. tests/test_perform.cpp.
 COLOUR insert (2026-12-09, done): SELECT's second set, kInsert and A B MIX, appended to TrackParam (files still load).
 insert.hpp: CHIME (four modes of a free bar, struck by the mid's change; after the filter), DUST and TONE (before the
 chain), TWIN in Engine::play_twin. Cost of eight on the stress project (20.2 %): CHIME +5.8, TWIN +4.4, DUST +6.9,
-TONE +7.2 (p99 29.6 %). BENCH's STRES has none of them. tests/test_insert.cpp. Later types: WARP, HALO, VOWEL, EDGE.
+TONE +7.2 (p99 29.6 %). BENCH's STRES has none of them. tests/test_insert.cpp.
+HALO and VOWEL (user chose them 2026-12-16; WARP and EDGE dropped as too close to SPEED modulation, WOBBLE and DUST;
+the user's idea instead, for later: a control for softer seams, hard cuts to crossfades, not an insert). HALO: four
+allpass diffusers and a line in one loop a side (the sides' lengths differ), lowpassed (SOFT), feedback for BLUR's
+-60 dB time; its lines live in TONE's rings (one type at a time), and after a reset it zeroes what it is about to read
+that it hasn't written since (a reset of eight at once can't clear 500 KB in one block). The diffusers hold the lows back
+(an allpass's delay at DC is (1 + g) / (1 - g) its length), so the loop is counted as 9,500 frames, not the lines'
+6,650. A drone on one of the loop's resonances rings up to ~11 dB at the longest BLUR; the output's soft limit holds it
+at 1.0. VOWEL: three band-passes (formants of U O A E I, man's voice, x0.7-1.8 by SIZE). MAX with each on all eight in
+place of TONE, emulator mean: TONE 31.4, HALO 33.1, VOWEL 27.0 (MAX stays TONE: comparable across builds).
 Found by its test, older than it: a one-shot ending exactly with a block started again and looped (play: m < count).
 
 Drift (user, 2026-12-10; done the same day, not yet run on a unit): scenes changing by themselves, for playing along and

@@ -551,7 +551,7 @@ void Engine::render(const float *, float *out, uint32_t frames) {
         }
         if (s.insert != kInsertOff) tr.insert.before(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
         colour(tr, s, l, r, n);
-        if (s.insert == kInsertChime) tr.insert.after(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
+        if (s.insert == kInsertChime || s.insert >= kInsertHalo) tr.insert.after(s.insert, s.insert_a, s.insert_b, s.insert_mix, l, r, n);
 
         // Level and pan: smoothed per block (20 ms), ramped across it.
         const float a = tr.snap ? 0.0f : 0.9355f;   // exp(-1 / (0.02 s x 750 blocks a second))
