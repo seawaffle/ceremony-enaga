@@ -212,7 +212,10 @@ public:
         }
         if (key == ENAGA_KEY_F1) { func_ = down; return; }
         if (dialog_.active()) {
-            if (dialog_.key(key, down) == Action::yes) { load_sample(pending_path_); open_page(kSample); }
+            if (dialog_.key(key, down) == Action::yes) {
+                if (pending_is_project_) { open_page(kProject); load_project(pending_path_, true); }
+                else { load_sample(pending_path_); open_page(kSample); }
+            }
             return;
         }
         if (text_.active()) {
@@ -670,6 +673,7 @@ private:
         if (page == &knobs_ || page == &mod_page_) touch(track_);
         roll_count_ = 0;
         roll_all_tracks_ = 0;
+        stored_scene_ = -1;
         const int first = page->group() * 4, count = page_param_count(*page);
         for (int i = first; i < first + 4 && i < count; i++) {
             const enaga::ui::Param &p = page_param(*page, i);
@@ -725,6 +729,7 @@ private:
     }
 
     void undo_roll() {
+        if (stored_scene_ >= 0) { undo_store(); return; }
         if (roll_all_tracks_) { undo_roll_all(); return; }
         for (int k = 0; k < roll_count_; k++) if (roll_[k].kind != RollKind::global) touch(roll_[k].track);
         if (!roll_count_) { notice_.show("NOTHING TO UNDO"); return; }
@@ -752,6 +757,7 @@ private:
         drop_seeps();
         drift_.release();
         roll_count_ = 0;
+        stored_scene_ = -1;
         before_roll_.capture(engine_);
         roll_all_tracks_ = (1u << kTracks) - 1;
         Snapshot &next = project_->current;  // (no room for one on the stack)
@@ -927,13 +933,28 @@ private:
         }
     }
 
+    // F1 + STEP. What the cell held is kept, for CLR: the last thing undone, a store or a roll (one level).
     void store_scene(int n) {
         if (n == cue_scene_) drop_cue();   // what waits is no longer what is stored
         drop_seeps();
         drift_.settle(n);                  // kept, so tracks held by hand may move on
+        before_store_ = scenes_[n];
+        stored_scene_ = n;
+        active_before_store_ = active_scene_;
+        roll_count_ = 0;
+        roll_all_tracks_ = 0;
         scenes_[n].capture(engine_);
         active_scene_ = n;
-        notice_.show(Line("SCENE ").number(n + 1).add(" STORED"));
+        notice_.show(Line("STORED ").number(n + 1).add("  CLR: UNDO"));
+    }
+
+    void undo_store() {
+        const int n = stored_scene_;
+        stored_scene_ = -1;
+        if (n == cue_scene_) drop_cue();   // it would bring in what is being taken back
+        scenes_[n] = before_store_;
+        if (active_scene_ == n) active_scene_ = active_before_store_;
+        notice_.show(Line("SCENE ").number(n + 1).add(before_store_.used ? " PUT BACK" : " EMPTY AGAIN"));
     }
 
     void recall_scene(int n) {
@@ -1299,15 +1320,20 @@ private:
         page_ = kBrowser;
     }
 
+    // A sample or a project replaces what is playing: with a sample loaded, asked first.
     void file_chosen() {
-        if (browse_project_) {
-            open_page(kProject);
-            load_project(browser_.path(), true);
-            return;
-        }
         copy_text(pending_path_, browser_.path(), sizeof pending_path_);
-        if (sample_.data) dialog_.open("LOAD THIS SAMPLE?\nUNSAVED CHANGES\nWILL BE LOST");
-        else { load_sample(pending_path_); open_page(kSample); }
+        pending_is_project_ = browse_project_;
+        if (sample_.data) {
+            dialog_.open(browse_project_ ? "LOAD THIS PROJECT?\nUNSAVED CHANGES\nWILL BE LOST"
+                                         : "LOAD THIS SAMPLE?\nUNSAVED CHANGES\nWILL BE LOST", "LOAD", "KEEP");
+        } else if (browse_project_) {
+            open_page(kProject);
+            load_project(pending_path_, true);
+        } else {
+            load_sample(pending_path_);
+            open_page(kSample);
+        }
     }
 
     void load_sample(const char *path) {
@@ -1374,6 +1400,7 @@ private:
         sample_ = s;
         engine_.set_sample(&sample_);
         waveform_serial_++;                   // every cached waveform is of the old sample
+        stored_scene_ = -1;                   // the scenes are all replaced
         if (pending_project_) {
             pending_project_ = false;
             for (int g = 0; g < kGlobalParamCount; g++) {
@@ -2758,6 +2785,7 @@ private:
     int16_t *old_sample_ = nullptr;
     char sample_path_[256] = {};
     char pending_path_[256] = {};
+    bool pending_is_project_ = false;     // pending_path_ is a project's (the dialog's question), not a sample's
     char autosave_[ENAGA_FILE_PATH_MAX + 1] = {};
     Project *project_ = nullptr;
     bool pending_project_ = false;
@@ -2791,6 +2819,9 @@ private:
     Snapshot before_roll_;       // every track as it was before roll_all(),
     uint32_t roll_all_tracks_ = 0;   // and a bit for each that CLR would put back; 0: that wasn't the last roll
     PerlinGrid roll_grid_;       // roll_all()'s, to choose the patterns from
+    Snapshot before_store_;      // the cell the last F1 + STEP wrote over, as it was,
+    int stored_scene_ = -1;      // and which (-1: storing wasn't the last thing CLR would undo)
+    int active_before_store_ = -1;
     // BENCH
     BenchStep bench_step_ = BenchStep::off;
     volatile int bench_arm_ = 0;          // 1 measuring, 2 asked to stop, 3 the audio side has stopped

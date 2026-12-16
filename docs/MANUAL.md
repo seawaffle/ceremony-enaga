@@ -49,7 +49,7 @@ store it as a scene, and roll again.
 | SELECT left / right | The next four parameters, where a screen has more | |
 | VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator) | |
 | OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
-| CLR | Undoes the last F1 + CLR | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
+| CLR | Undoes the last F1 + CLR or F1 + STEP | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
 
 On [MIXER](#mixer) the lower pads mute, and solo with F1.
 
@@ -85,7 +85,7 @@ division.
 | F1 + OK | The same, for all eight tracks |
 | F1 + CLR | The four knobs on screen, each to anywhere in its range |
 | F1 + CLR on OVERVIEW | Everything on all eight tracks: what F1 + OK does, and their sound, patterns and modulators |
-| CLR | Puts back what the last F1 + CLR changed (one step back) |
+| CLR | Puts back what the last F1 + CLR changed (one step back; after storing a scene, it undoes that instead) |
 
 On **OVERVIEW**, F1 + CLR gives you eight new tracks. Its dice are loaded: each track starts plain and picks up an oddity
 or two, so they don't all come out filtered, crushed and drenched. Levels, mutes and solos stay as they are, and so does
@@ -257,7 +257,8 @@ far. The first four knobs are OVERVIEW's; SELECT brings up the [project's settin
 **OK** opens the file menu:
 
 - **LOAD SAMPLE**: as from SAMPLE.
-- **LOAD PROJECT**: loads the project and the sample it names. It doesn't ask before replacing what you have.
+- **LOAD PROJECT**: loads the project and the sample it names. With a sample loaded, it asks first: OK loads, CLR keeps
+  what you have.
 - **SAVE PROJECT**: saves under the project's name, or asks for one.
 - **SAVE PROJECT AS**: asks for a name of up to 8 characters. LEFT / RIGHT move, VALUE changes the character, OK saves.
 - **BENCH**: [a speed test](#bench).
@@ -370,7 +371,8 @@ pauses, its modulators too, and carries on from there.
 A scene holds all eight tracks: segments, parameters, modulators, mutes and solos. It doesn't hold the effects, the tempo,
 the master, DRIFT and STRAY, or the project's settings.
 
-**F1 + STEP** stores and **STEP** recalls, from any screen. Storing over a scene doesn't ask.
+**F1 + STEP** stores and **STEP** recalls, from any screen. Storing over a scene doesn't ask, but **CLR** straight after
+puts back what the scene held before (or leaves the cell empty again). CLR undoes one thing, the last: a store or a roll.
 
 A recall is immediate, unless the project's [SCENES setting](#project-settings) makes it wait for the next step, beat or
 bar. While a scene waits, its number, cell and STEP key blink. Press its STEP again to call it off, or another to have
