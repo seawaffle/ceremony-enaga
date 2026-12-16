@@ -93,7 +93,8 @@ everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings th
 you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
 
 On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, DRIFT and
-STRAY, and the project's settings. On a modulator's depths, each comes up 0 half the time.
+STRAY, CREEP and a modulator's depth on it, and the project's settings. On a modulator's depths, each comes up 0 half the time.
+Only the big roll on OVERVIEW rolls CREEP, and leaves it off more often than not.
 
 OK can't be undone. Store a scene first if you might want the track back.
 
@@ -119,13 +120,23 @@ The segment, with its playhead. On a loop too short to follow, the playhead beco
 
 <img src="screens/slice.png" width="256" align="right" alt="SLICE">
 
-Where the segment is in the sample, above, and the segment itself, below. **OK** picks a new one. The knobs are the
-rules for every random segment, on every track:
+Where the segment is in the sample, above, and the segment itself, below. **OK** picks a new one. The first three knobs
+are the rules for every random segment, on every track:
 
 - **SLICES**: REL measures segments as a fraction of the sample; ABS measures them in time.
 - **MIN**, **MAX**: the shortest and longest a segment can be. 1/256 to 1/16 of the sample, or 10 ms to 2 s.
 
 Changing the rules doesn't move the segments you have, only the next ones.
+
+The fourth is this track's **CREEP**: the segment slides slowly through the sample while it plays, so a drone you leave
+running turns into something else, and tracks that started together drift apart. It shows how long the segment takes
+to move on by its own length: `>30S` is forwards, once every 30 seconds; `<2M` is backwards, once every 2 minutes; from
+once every 10 minutes to once a second. At either end of the sample it jumps round to the other end and goes on. It
+works on drones and sequences, only while playing, and a modulator can drive it (a slow DRIFT shape makes it wander).
+
+A scene keeps the segment where it was set, not where it has crept to, so switching to a scene is always the same:
+recalling it, or a track [drifting](#drift) to it, puts each segment back where the scene has it, and it creeps on from
+there. Play from the top puts every track back where its segment was set; a new segment (OK) creeps on from its own start.
 
 <br clear="right">
 

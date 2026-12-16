@@ -148,6 +148,7 @@ void Engine::settings_for(int t, Settings &s, const float *mod) {
     s.insert_a = v[kInsertA] * 0.01f;
     s.insert_b = v[kInsertB] * 0.01f;
     s.insert_mix = v[kInsertMix] * 0.01f;
+    s.creep = v[kCreep];
 }
 
 float Engine::sweep(int t, uint32_t start, uint32_t end) const {
@@ -179,6 +180,47 @@ void Engine::trail(int t, uint32_t start, uint32_t end, int w, float *out) const
             }
             if (x >= 0 && x < w && out[x] < light) out[x] = light < 1.0f ? light : 1.0f;
         }
+    }
+}
+
+void Engine::segment_now(int t, uint32_t &start, uint32_t &end) const {
+    const TrackShared &sh = track[t];
+    start = sh.segment_start;
+    end = sh.segment_end;
+    const uint32_t a = sh.now_start, b = sh.now_end;
+    // Taken up, and whole (the audio context may have come in between the two reads): the same length.
+    if (sh.now_serial == sh.segment_serial && b > a && b - a == end - start) { start = a; end = b; }
+}
+
+// CREEP: the segment slides through the sample, its own length going by from once in 10 minutes to once a second, and
+// wraps round at either end of the sample. While the step is short of a segment the playhead stays on the frame it was
+// on, so the loop only changes where it comes round (no click); the jump at a wrap is heard.
+void Engine::creep(Track &tr, float amount, uint32_t frames, int n) {
+    const uint32_t len = tr.home_end > tr.home_start ? tr.home_end - tr.home_start : 0;
+    const float hz = creep_hz(amount);
+    if (len == 0 || len >= frames || hz == 0.0f) return;
+    const uint32_t span = frames - len + 1;   // the starts a segment can have
+    if (tr.home_start >= span) return;
+    tr.creep_frac += hz * float(len) * float(n) * (1.0f / kRate);
+    const int whole = floor_int(tr.creep_frac);
+    if (!whole) return;
+    tr.creep_frac -= float(whole);
+    int32_t c = int32_t(tr.creep) + whole;   // a step is far short of the sample: once round at most
+    while (c < 0) c += int32_t(span);
+    while (c >= int32_t(span)) c -= int32_t(span);
+    tr.creep = uint32_t(c);
+    uint32_t start = tr.home_start + tr.creep;
+    if (start >= span) start -= span;
+    const int32_t d = int32_t(start) - int32_t(tr.start);
+    tr.start = start;
+    tr.end = start + len;
+    if (d <= -int32_t(len) || d >= int32_t(len)) return;
+    const float flen = float(len);
+    float *const indices[2] = {&tr.index, &tr.twin_index};
+    for (float *index : indices) {
+        *index -= float(d);
+        if (*index < 0.0f) *index += flen;
+        else if (*index >= flen) *index -= flen;
     }
 }
 
@@ -371,8 +413,10 @@ void Engine::render(const float *, float *out, uint32_t frames) {
 
         if (sh.segment_serial != tr.serial) {
             tr.serial = sh.segment_serial;
-            tr.start = sh.segment_start;
-            tr.end = sh.segment_end;
+            tr.start = tr.home_start = sh.segment_start;
+            tr.end = tr.home_end = sh.segment_end;
+            tr.creep = 0;
+            tr.creep_frac = 0;
             tr.index = 0;
             tr.idle = true;
             tr.step = -1;
@@ -381,6 +425,10 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.insert.recatch();
         }
         if (from_top) {
+            tr.start = tr.home_start;   // CREEP from home again: a piece begins the same way each time
+            tr.end = tr.home_end;
+            tr.creep = 0;
+            tr.creep_frac = 0;
             tr.index = 0;
             tr.idle = true;
             tr.step = -1;
@@ -390,11 +438,18 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.insert.reset();
             tr.twin_on = false;
         }
-        if (sample) {   // keep a stale segment inside a new sample
-            if (tr.end > sample->frames) tr.end = sample->frames;
-            if (tr.start >= tr.end) tr.start = tr.end > 0 ? tr.end - 1 : 0;
+        if (sample) {   // keep a stale segment inside a new sample (home, and creep from there again)
+            if (tr.home_end > sample->frames || tr.end > sample->frames) {
+                if (tr.home_end > sample->frames) tr.home_end = sample->frames;
+                if (tr.home_start >= tr.home_end) tr.home_start = tr.home_end > 0 ? tr.home_end - 1 : 0;
+                tr.start = tr.home_start;
+                tr.end = tr.home_end;
+                tr.creep = 0;
+                tr.creep_frac = 0;
+            }
         } else {
-            tr.start = tr.end = 0;
+            tr.start = tr.end = tr.home_start = tr.home_end = 0;
+            tr.creep = 0;
         }
         if (sh.reset_serial != tr.reset_serial) {
             tr.reset_serial = sh.reset_serial;
@@ -402,6 +457,9 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.snap = true;
         }
 
+        sh.now_start = tr.start;
+        sh.now_end = tr.end;
+        sh.now_serial = tr.serial;
         if (!audible) {   // ceremony skips inaudible tracks entirely
             sh.sounding = false;
             sh.peak = 0;
@@ -425,6 +483,11 @@ void Engine::render(const float *, float *out, uint32_t frames) {
             tr.wx = s.wx;
             tr.wy = s.wy;
             tr.step = -1;
+        }
+        if (clock.running) {   // only while playing: stopped, the segments stay put
+            creep(tr, s.creep, sample->frames, n);
+            sh.now_start = tr.start;
+            sh.now_end = tr.end;
         }
 
         // The block's trigger points, in frames.

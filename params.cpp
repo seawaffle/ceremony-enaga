@@ -12,6 +12,12 @@ using enaga::ui::Param;
 
 float cutoff_hz(float v) { return 50.0f * enaga::dsp::exp2(v * (8.2288f / 200.0f)); }
 float decimate_hz(float v) { return 100.0f * enaga::dsp::exp2(v * (8.9069f / 200.0f)); }
+float creep_hz(float v) {
+    const float a = v < 0 ? -v : v;
+    if (a < 0.5f) return 0.0f;
+    const float hz = (1.0f / 600.0f) * enaga::dsp::exp2((a - 1.0f) * (9.2288f / 99.0f));   // 600 = 2^9.2288
+    return v < 0 ? -hz : hz;
+}
 float mod_rate_hz(int v) { return 0.01f * enaga::dsp::exp2(float(v) * (6.643856f / 120.0f)); }   // 120 = 1 Hz
 
 namespace {
@@ -61,6 +67,17 @@ void fmt_bipolar_pct(int v, char *out, int size) {
 void fmt_ms(int v, char *out, int size) {
     if (v >= 1000) Line().fixed(v / 100, 1).add('S').copy_to(out, size);
     else Line().number(v).add("MS").copy_to(out, size);
+}
+void fmt_creep(int v, char *out, int size, void *) {   // how long the segment's length takes to go by: ">30S", "<2M"
+    const float hz = creep_hz(float(v));
+    if (hz == 0.0f) { Line("OFF").copy_to(out, size); return; }
+    const float s = 1.0f / (hz < 0 ? -hz : hz);
+    Line line;
+    line.add(hz < 0 ? '<' : '>');
+    if (s >= 59.5f) line.number(int(s / 60.0f + 0.5f)).add('M');
+    else if (s >= 9.95f) line.number(int(s + 0.5f)).add('S');
+    else line.fixed(int(s * 10.0f + 0.5f), 1).add('S');
+    line.copy_to(out, size);
 }
 void fmt_track(int v, char *out, int size, void *) { Line("TRK ").number(v + 1).copy_to(out, size); }
 
@@ -164,6 +181,7 @@ const Param kTrackParams[kTrackParamCount] = {
     {.name = "INSERT A", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "INSERT B", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "INSERT MIX", .min = 0, .max = 100, .initial = 50, .unit = "%"},
+    {.name = "CREEP", .min = -100, .max = 100, .initial = 0, .format = fmt_creep},
 };
 namespace {
 void fmt_note(float hz, char *out, int size) {          // "A4"

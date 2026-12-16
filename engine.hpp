@@ -50,6 +50,9 @@ struct TrackShared {
     volatile float peak = 0;                 // the block's peak, after level and pan
     volatile float mod_out[kMods] = {};      // each modulator's output
     volatile int16_t effective[kTrackParamCount] = {};   // each parameter after modulation
+    // The segment as it plays: CREEP moves it, never segment_start and segment_end (a scene's stays where it was).
+    // For segment_serial `now_serial`; Engine::segment_now reads it.
+    volatile uint32_t now_start = 0, now_end = 0, now_serial = ~0u;
 };
 
 class Engine {
@@ -104,6 +107,8 @@ public:
     // showing where it is at each one makes it jump about. Each of `w` columns across the segment [start, end) gets
     // 0-1: 1 where it is playing, fading over about 150 ms once it has gone by. A loop shorter than that is a glow.
     void trail(int t, uint32_t start, uint32_t end, int w, float *out) const;
+    // Track t's segment where it plays now, moved by CREEP: the one set until the audio context has taken that up.
+    void segment_now(int t, uint32_t &start, uint32_t &end) const;
     // How much of its segment track t plays in one of the screen's frames (50 ms): 1 or more, all of it.
     float sweep(int t, uint32_t start, uint32_t end) const;
 
@@ -137,10 +142,14 @@ private:
         float level, pan, send_d, send_r;
         int insert;                          // InsertType
         float insert_a, insert_b, insert_mix;
+        float creep;                         // CREEP, -100 to 100
     };
     struct Track {
         float index = 0;                     // playback position in the segment, frames
-        uint32_t start = 0, end = 0, serial = ~0u, reset_serial = 0;
+        uint32_t start = 0, end = 0, serial = ~0u, reset_serial = 0;   // the segment playing: home, moved by creep
+        uint32_t home_start = 0, home_end = 0;   // the segment set (a scene's), where creep starts from
+        uint32_t creep = 0;                  // frames past home, wrapping round within the sample
+        float creep_frac = 0;                // and the part of a frame not moved yet
         bool idle = true;                    // sequence mode: waiting for a trigger
         int mode = -1;
         int step = -1;                       // the pattern's step last played, 0-15; -1: starting over
@@ -168,6 +177,7 @@ private:
     };
 
     void settings_for(int t, Settings &s, const float *mod);
+    void creep(Track &tr, float amount, uint32_t frames, int n);
     void play(Track &tr, const Settings &s, float *l, float *r, int from, int to);
     void play_twin(Track &tr, const Settings &s, float *l, float *r, int from, int to);
     void fire(int t, Track &tr, const Settings &s);

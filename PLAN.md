@@ -283,8 +283,21 @@ four steps wherever it goes (a pattern starts over whenever its window moves, so
 undo keeps tracks that drifted since, and ends with a scene recall or a load. Cost (emulator, ten rolls): 17-22 %, 14 %
 before. tests/test_dice.cpp. Possible next: the same dice for DRIFT's empty cells; undo for OK and F1 + OK.
 
-Still to build:
-1. Creep: each time a drone loops, its segment start moves a little, so tracks drift against each other. (Claude's idea: make it part of DRIFT; not decided.)
+Creep (2026-12-16, user: one knob a track, wrap at the ends, sequences too, in the big roll only, scenes exact): CREEP
+(kCreep, appended: older projects load with it 0), SLICE's fourth knob (kSliceSlots: a kTrackSlot entry is the selected
+track's parameter on the global page). creep_hz: the segment's length goes by once in 10 min (1) to once a second (100),
+signed. Engine::creep moves the playing segment (Track::start/end) from home (the one set: TrackShared::segment_*,
+which scenes and saves keep) by a creep offset that wraps within the sample (starts 0 to frames - len); a step shorter
+than the segment shifts index and twin_index back by it, so the playhead stays on its frame and only the loop's seam
+moves. Only while the transport runs and the track is heard (muted tracks hold). Back home on a new segment serial
+(recall, DRIFT's crossings, OK, a sample) and at play from the top. TrackShared::now_start/now_end/now_serial publish
+where it plays; Engine::segment_now is what the screens draw (SCENES cells draw the stored ones). Normal rolls skip
+CREEP and depths onto it; the big roll: 70 % off, else 1-45 either way (once in 10 min to once in about 35 s).
+tests/test_creep.cpp. The big roll's high-pass resonance now stays at 0-30 (rolling CREEP shifted the dice's sequence
+and test_dice found a resonant high-pass on a bass fundamental saturating at 1.000; the released odds could do it too).
+Over 5,000 rolled tracks about one in a thousand still peaks 0.9-0.999, resonant low-passes with drive: left.
+
+Still to build: nothing agreed.
 Also open: LOAD PROJECT and F1 + STEP overwrite without asking.
 Dropped (user, 2026-12-16): scratches (spots in a segment the playhead trips on the same way every pass). Segments loop
 several times a second, so a scratch only changes the loop's waveform: what ceremony does with segments, in miniature.

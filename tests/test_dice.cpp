@@ -2,6 +2,7 @@
 // not, and can be heard.
 #include <enaga/testing.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -27,6 +28,7 @@ int main() {
 
     bool in_range = true, kept = true, pattern = true, routed = true, speed = true, sliding = true;
     int flat = 0, places = 0;
+    int creeping = 0, creep_fastest = 0;
     int rolls = 0, plain = 0, open = 0, inserts = 0, moved[3] = {}, worst_low = 99, worst_high = 0, loaded = 0;
     for (int i = 0; i < 4000; i++) {
         static Snapshot base;
@@ -87,6 +89,8 @@ int main() {
         loaded += s.values[kDecimate] < 200 && s.values[kBits] < 16 && s.values[kDrive] > 0;
         open += s.values[kFilterType] == kLowPass && s.values[kCutoff] == 200;
         inserts += s.values[kInsert] != kInsertOff;
+        creeping += s.values[kCreep] != 0;
+        creep_fastest = std::max(creep_fastest, std::abs(int(s.values[kCreep])));
     }
     std::printf("of %d: uncoloured %d, all three crushers %d, filter open %d, insert %d, moved %d / %d / %d, hits %d-%d\n",
                 rolls, plain, loaded, open, inserts, moved[0], moved[1], moved[2], worst_low, worst_high);
@@ -97,6 +101,8 @@ int main() {
     t.check("every pattern has some hits and some rests", pattern);
     std::printf("where a window slides: %d of %d places hit on every step\n", flat, places);
     t.check("a window a modulator slides has an early hit wherever it goes", sliding);
+    std::printf("CREEP on in %d, at most %d\n", creeping, creep_fastest);
+    t.check("CREEP mostly off, else slow", creeping > rolls / 5 && creeping < rolls * 4 / 10 && creep_fastest <= 45);
     t.check("mostly plain, a few oddities", plain > rolls / 4 && loaded < rolls / 20 && open > rolls * 4 / 10 &&
                                             inserts > rolls * 4 / 10 && inserts < rolls * 6 / 10);
 

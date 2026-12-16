@@ -85,6 +85,9 @@ constexpr int kOverviewSlots[] = {kBpm, kSwing, kMaster, -1};
 constexpr int kProjectSlots[] = {kBpm, kSwing, kMaster, -1,
                                  kGlitch, kFlash, kAutoplay, kSceneQuantize};   // the project's settings
 constexpr int kSampleSlots[] = {kSegMode, kSegMin, kSegMax, -1};
+// A slot from kTrackSlot on is the selected track's parameter (slot - kTrackSlot), not a project one.
+constexpr int kTrackSlot = 1000;
+constexpr int kSliceSlots[] = {kSegMode, kSegMin, kSegMax, kTrackSlot + kCreep};
 constexpr int kFxSlots[] = {kDelayTime, kDelayFeedback, kDelayTone, kDelayPingPong,
                             kDelayLoss, kDelayWobble, kDelaySkip, kDelaySmear,
                             kReverbSize, kReverbDecay, kReverbTone, kReverbRate,
@@ -470,13 +473,14 @@ private:
             knobs_.show_group(0);
         } else if (current_page() == &global_page_) {
             const int perform_slots[] = {kPerfSkip + perform_shown_, kPerfPush, -1, -1};
-            const int *slots = page == kPerform ? perform_slots : page == kSceneList ? kSceneSlots : page == kFx ? kFxSlots : page == kSample || page == kSlice ? kSampleSlots
+            const int *slots = page == kPerform ? perform_slots : page == kSceneList ? kSceneSlots : page == kFx ? kFxSlots : page == kSample ? kSampleSlots : page == kSlice ? kSliceSlots
                              : page == kProject ? kProjectSlots : kOverviewSlots;
             global_count_ = page == kFx ? int(sizeof kFxSlots / sizeof kFxSlots[0])
                           : page == kProject ? int(sizeof kProjectSlots / sizeof kProjectSlots[0]) : 4;
             for (int i = 0; i < global_count_; i++) {
                 global_map_[i] = slots[i];
-                global_params_[i] = slots[i] < 0 ? kBlank : kGlobalParams[slots[i]];
+                global_params_[i] = slots[i] < 0 ? kBlank : slots[i] >= kTrackSlot ? kTrackParams[slots[i] - kTrackSlot]
+                                                                     : kGlobalParams[slots[i]];
             }
             global_page_.set(kScreenNames[page], global_params_, global_count_, global_vals_);
             global_page_.set_group_names(page == kFx ? kFxGroups : nullptr);
@@ -509,7 +513,10 @@ private:
             return;
         }
         if (current_page() == &global_page_) {
-            for (int i = 0; i < global_count_; i++) global_vals_[i] = global_map_[i] < 0 ? 0 : engine_.global[global_map_[i]];
+            for (int i = 0; i < global_count_; i++) {
+                const int g = global_map_[i];
+                global_vals_[i] = g < 0 ? 0 : g >= kTrackSlot ? engine_.track[track_].values[g - kTrackSlot] : engine_.global[g];
+            }
             g_segment_mode = engine_.global[kSegMode];
             return;
         }
@@ -538,6 +545,11 @@ private:
         if (current_page() == &global_page_) {
             const int g = global_map_[p];
             if (g < 0) return;
+            if (g >= kTrackSlot) {
+                touch(track_);
+                engine_.track[track_].values[g - kTrackSlot] = int16_t(global_vals_[p]);
+                return;
+            }
             if (g == kSceneDrift && !engine_.global[g]) drift_.release();   // on: everything is free to go
             engine_.global[g] = int16_t(global_vals_[p]);
             // The segment lengths: five relative ones, eight absolute; MIN never above MAX.
@@ -644,7 +656,7 @@ private:
     //
     // F1 + CLR: the four knobs on screen (the group shown) to random values over their whole range. Spared, so a
     // roll can't silence or blast anything: LEVEL, MASTER, the returns, BPM; the project's settings; on a modulator
-    // its TYPE and SYNC (they decide what the page shows). A depth on a modulator's destinations is 0 half the time, or every roll
+    // its TYPE and SYNC (they decide what the page shows); CREEP, and a modulator's depth on it (the big roll's only). A depth on a modulator's destinations is 0 half the time, or every roll
     // routes it onto all four. CLR puts back what the last roll changed (one level); turning a knob since doesn't
     // stop it, but that knob's turn is undone too if the roll had moved it.
 
@@ -695,6 +707,7 @@ private:
         } else if (page == &mod_page_) {
             const int index = mod_map_[i];
             if (index < 0 || index == kModType || index == kModSync) return false;
+            if (index == 100 + kCreep) return false;   // CREEP is the big roll's only
             if (index >= 100) {
                 e.kind = RollKind::route; e.index = int16_t(index - 100);
                 e.old = sh.route[index - 100]; e.old_depth = sh.depth[index - 100];
@@ -703,6 +716,7 @@ private:
             }
             return true;
         }
+        if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
         if (g < 0 || g == kBpm || g == kMaster || g == kDelayReturn || g == kReverbReturn) return false;
         if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize) return false;
         if (g == kSceneDrift || g == kSceneStray) return false;
@@ -1703,7 +1717,8 @@ private:
             if (detailed) gfx::tiny(canvas, x0 + 4, y0 + h / 2 - 2, "NO SAMPLE", 8);
             return;
         }
-        uint32_t start = sh.segment_start, end = sh.segment_end;
+        uint32_t start, end;
+        engine_.segment_now(t, start, end);
         if (end > sample_.frames) end = sample_.frames;
         if (end <= start) return;
         const uint32_t len = end - start;
@@ -1795,9 +1810,10 @@ private:
         for (int x = 0; x < 128; x += 16) { canvas.pixel(x, y + 1, 5); canvas.pixel(x, y + 3, 5); }
         if (!sample_.data) return;
         for (int t = 0; t < kTracks; t++) {
-            const TrackShared &sh = engine_.track[t];
-            const int a = int(uint64_t(sh.segment_start) * 128 / sample_.frames);
-            int b = int(uint64_t(sh.segment_end) * 128 / sample_.frames);
+            uint32_t start, end;
+            engine_.segment_now(t, start, end);
+            const int a = int(uint64_t(start) * 128 / sample_.frames);
+            int b = int(uint64_t(end) * 128 / sample_.frames);
             if (b <= a) b = a + 1;
             if (t == track_) canvas.rect(a, y + 1, b - a, 3, 15);
             else gfx::dots(canvas, a, y + 5, b - a, 2, 6);
@@ -1819,11 +1835,13 @@ private:
         // Where the segment sits in the sample, and how long it is.
         draw_sample_ruler(canvas, kStageTop + 1);
         if (sample_.data) {
+            uint32_t start, end;
+            engine_.segment_now(track_, start, end);
             Line where;
-            seconds_text(where, sh.segment_start, sample_.rate);
+            seconds_text(where, start, sample_.rate);
             gfx::tiny(canvas, 0, kStageTop + 8, where, 7);
             Line length("+");
-            seconds_text(length, sh.segment_end - sh.segment_start, sample_.rate);
+            seconds_text(length, end - start, sample_.rate);
             gfx::tiny(canvas, 128 - gfx::tiny_width(length), kStageTop + 8, length, 11);
         }
         draw_barcode(canvas, track_, 0, kStageTop + 19, 128, 26, true);
@@ -2343,15 +2361,16 @@ private:
     // SLICE: the whole sample with this track's segment picked out, opened up below it with its time scale.
     void draw_slice(enaga::Canvas &canvas) {
         draw_header(canvas, true);
-        const TrackShared &sh = engine_.track[track_];
         const int top = kStageTop + 2;
         if (!sample_.data) {
             draw_barcode(canvas, track_, 0, top + 20, 128, 20, true);
-            draw_knob_strip(canvas, global_page_);
+            slice_knob_strip(canvas);
             return;
         }
-        const int a = int(uint64_t(sh.segment_start) * 127 / sample_.frames);
-        int b = int(uint64_t(sh.segment_end) * 127 / sample_.frames);
+        uint32_t start, end;
+        engine_.segment_now(track_, start, end);
+        const int a = int(uint64_t(start) * 127 / sample_.frames);
+        int b = int(uint64_t(end) * 127 / sample_.frames);
         if (b <= a) b = a + 1;
         draw_whole_sample(canvas, 0, top, 128, 18, a, b);
         gfx::vline(canvas, a, top - 1, 20, 15);
@@ -2365,13 +2384,23 @@ private:
         }
         draw_barcode(canvas, track_, 0, zy1 + 3, 128, 22, true);
         Line where("AT ");
-        seconds_text(where, sh.segment_start, sample_.rate);
+        seconds_text(where, start, sample_.rate);
         Line length("+");
-        seconds_text(length, sh.segment_end - sh.segment_start, sample_.rate);
+        seconds_text(length, end - start, sample_.rate);
         gfx::tiny(canvas, 0, kStageTop + 76, where, 8);
         gfx::tiny(canvas, 128 - gfx::tiny_width(length), kStageTop + 76, length, 12);
         gfx::tiny(canvas, 44, kStageTop + 76, "OK: NEW", 5);
-        draw_knob_strip(canvas, global_page_);
+        slice_knob_strip(canvas);
+    }
+
+    // SLICE's knobs: the rules, and this track's CREEP as modulation has it now.
+    void slice_knob_strip(enaga::Canvas &canvas) {
+        int effective[4];
+        for (int k = 0; k < 4; k++) {
+            const int g = k < global_count_ ? global_map_[k] : -1;
+            effective[k] = g < 0 ? 0 : g >= kTrackSlot ? engine_.track[track_].effective[g - kTrackSlot] : engine_.global[g];
+        }
+        draw_knob_strip(canvas, global_page_, effective);
     }
 
     // The whole sample as a barcode, the columns from `lit_a` to `lit_b` bright and the rest dim.
@@ -2453,16 +2482,17 @@ private:
         draw_time_scale(canvas, sample_.frames, 0, top + 17, 128, 22, true);
         // Every track's segment, a lane each, its playhead a bright pixel with its trail.
         for (int t = 0; t < kTracks; t++) {
-            const TrackShared &sh = engine_.track[t];
+            uint32_t start, end;
+            engine_.segment_now(t, start, end);
             const int y = top + 47 + t * 4;
-            const int a = int(uint64_t(sh.segment_start) * 127 / sample_.frames);
-            int b = int(uint64_t(sh.segment_end) * 127 / sample_.frames);
+            const int a = int(uint64_t(start) * 127 / sample_.frames);
+            int b = int(uint64_t(end) * 127 / sample_.frames);
             if (b <= a) b = a + 1;
             gfx::dots(canvas, 0, y + 1, 128, 4, 2);
             gfx::hline(canvas, a, y, b - a + 1, t == track_ ? 15 : 7);
             gfx::hline(canvas, a, y + 1, b - a + 1, t == track_ ? 9 : 4);
             float lit[128];
-            engine_.trail(t, sh.segment_start, sh.segment_end, b - a + 1, lit);
+            engine_.trail(t, start, end, b - a + 1, lit);
             for (int x = a; x <= b; x++) {
                 const int g = int(lit[x - a] * 15.0f);
                 if (g > 2 && x < 128) canvas.pixel(x, y + 2, g);

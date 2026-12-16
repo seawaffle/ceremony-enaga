@@ -22,6 +22,8 @@ constexpr Odds kTrackOdds[] = {
     {kReverbSend, 35, 0, 0}, {kReverbSend, 48, 5, 35}, {kReverbSend, 17, 50, 90},
     {kInsert, 48, kInsertOff, kInsertOff}, {kInsert, 52, kInsertOff + 1, kInsertTypes - 1},
     {kInsertA, 1, 0, 100}, {kInsertB, 1, 0, 100}, {kInsertMix, 1, 20, 70},
+    // CREEP: mostly still; else slow, its length going by once in 10 minutes to about once in 35 s, either way.
+    {kCreep, 70, 0, 0}, {kCreep, 15, 1, 45}, {kCreep, 15, -45, -1},
 };
 
 // The filter: open this often, in percent, or a type with a cutoff that leaves something to hear.
@@ -129,7 +131,7 @@ void keep_hits(TrackSnapshot &s, const PerlinGrid &grid) {
 
 void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid &scratch) {
     static constexpr int kRolled[] = {kSpeed, kScale, kDecimate, kBits, kDrive, kTone, kDelaySend, kReverbSend,
-                                      kInsert, kInsertA, kInsertB, kInsertMix};
+                                      kInsert, kInsertA, kInsertB, kInsertMix, kCreep};
     for (int p : kRolled) s.values[p] = int16_t(roll(random, kTrackOdds, p));
     s.values[kPan] = int16_t((between(random, -100, 100) + between(random, -100, 100)) / 2);   // leaning to the centre
 

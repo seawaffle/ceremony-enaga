@@ -16,6 +16,7 @@ enum TrackParam {
     kDecimate, kBits, kDrive, kTone,                 // COLOUR
     kDelaySend, kReverbSend,                         // SENDS
     kInsert, kInsertA, kInsertB, kInsertMix,         // COLOUR, the second set: insert.hpp says what A and B are
+    kCreep,                                          // SLICE: the segment sliding through the sample
     kTrackParamCount
 };
 extern const enaga::ui::Param kTrackParams[kTrackParamCount];
@@ -77,6 +78,9 @@ extern const int kSegAbsoluteMs[8];
 // ---- value mappings ----
 float cutoff_hz(float value);          // 0-200 -> 50-15000 Hz, exponential
 float decimate_hz(float value);        // 0-200 -> 100-48000 Hz, exponential
+// CREEP (-100 to 100, modulated: any value between) to how many times a second the segment's length goes by, signed
+// (forwards or back): 0 off, then from once in 10 minutes at 1 to once a second at 100.
+float creep_hz(float value);
 
 extern int g_segment_mode;                   // 0 relative, 1 absolute: how SEG MIN / MAX are shown
 void format_depth(int value, char *out, int size, void *);    // "+50%"
