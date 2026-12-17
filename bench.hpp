@@ -34,8 +34,10 @@ void bench_project(int which, Project &p, uint32_t frames);
 // the emulator with its cache costs charged (2026-12-14, % of a block, mean / p99): an insert on all eight tracks,
 // TONE 47.1 / 53.7, DUST 41.6 / 48.2, TWIN 40.2 / 47.3, CHIME 40.1 / 45.7, none 33.9 / 40.0; heard, REVERSE 47.4 /
 // 54.1, SEEK 47.4 / 54.0, SKIP 47.1 / 53.7, PHASE 46.8 / 53.6. Every effect is held, at full pressure: FREEZE
-// held or not makes no difference.
-constexpr int kBenchInsert = kInsertTone, kBenchReader = kPfReverse;
+// held or not makes no difference. Since TONE's loops went to cl6x (2026-12-17, tools/bench.py's MAX, mean / p99): HALO
+// 31.0 / 31.9, DUST 26.5 / 27.3, TONE 25.7 / 26.8, CHIME 25.3 / 26.4, TWIN 24.8 / 25.7, VOWEL 24.8 / 25.7, none
+// 20.3 / 21.2: HALO is now the dearest; 29.3 / 30.2 once its line's read and write went to cl6x too.
+constexpr int kBenchInsert = kInsertHalo, kBenchReader = kPfReverse;
 constexpr uint32_t kBenchHeld = (1u << kPerformEffects) - 1;
 
 // The bench's sample: `frames` of stereo, noise and tones, the same every time.

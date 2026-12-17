@@ -77,8 +77,8 @@ void bench_project(int which, Project &p, uint32_t frames) {
 
     for (TrackSnapshot &tr : p.current.tracks) {
         tr.values[kInsert] = kBenchInsert;
-        tr.values[kInsertA] = 100;                         // DUST's densest
-        tr.values[kInsertB] = 0;                           // TONE's shortest hold: the most windows caught
+        tr.values[kInsertA] = 100;                         // HALO's longest blur (DUST's densest)
+        tr.values[kInsertB] = 0;                           // (TONE's shortest hold: the most windows caught)
         tr.values[kInsertMix] = 100;
     }
 }

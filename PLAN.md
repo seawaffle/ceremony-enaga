@@ -328,6 +328,11 @@ settings_for's parameter loop (2.6 %, ~54 cycles a parameter). Now cer_peak2, ce
 tabled in Engine::init), held bit for bit to the old loops in tests/test_kernels.cpp; cl6x pipelines them at ii 4, 4
 and 7. Stress project on the emulator, mean / p99 / peak: 29.6 / 32.6 / 33.0 % -> 24.0 / 25.1 / 25.4 % (unit estimate
 ~39 -> ~32 %). Left in GCC: Engine::render (3 %, spread thin) and Modulators::step (1.5 %, branchy).
+Then (user, 2026-12-17) BENCH's MAX by insert type, tools/bench.py, mean: HALO 31.0, DUST 26.5, TONE 25.7, CHIME 25.3,
+TWIN 24.8, VOWEL 24.8, none 20.3. MAX now has HALO (kBenchInsert; BLUR 100). Profiled: Insert::halo's own C++ was 4.0 %
+of the processor, mostly the loops reading the line's tail and writing the block into it (GCC: a 4-cycle wait after each
+load); now cer_line_read / cer_line_write (ii 2): MAX 31.0 -> 29.3 % mean. Left: cer_space_allpass, 5.4 %, already
+cl6x but waiting on memory (72 L1D misses an audio frame): eight HALOs' lines are 64 KB each, 512 KB in all, twice L2.
 
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP

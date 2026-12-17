@@ -488,7 +488,7 @@ afterwards, stopped. CLR ends it early.
 
 It plays four cases. DEFLT is a fresh project; FX works both effects hard; STRES has all eight tracks droning at
 double speed through every stage, with all 32 modulators, and is the same as in earlier versions, so its figures
-can be compared. MAX is the most ceremony can be made to do at once: STRES with TONE inserts on every track and every
+can be compared. MAX is the most ceremony can be made to do at once: STRES with HALO inserts on every track and every
 PERFORM effect held. Three things can add to MAX that BENCH doesn't do: a computer playing the device's USB audio
 (3-4 % more), the tracks going out over USB, and recording a take.
 
