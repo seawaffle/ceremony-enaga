@@ -1718,11 +1718,9 @@ private:
         draw_knob_strip(canvas, knobs_, effective);
     }
 
-    // The loudest sample (0-1) of the segment's x-th of `columns` stretches.
-    float column_level(uint32_t start, uint32_t len, int x, int columns) const {
+    // The loudest sample (0-1) of frames a to b.
+    float column_level(uint32_t a, uint32_t b) const {
         const uint32_t ch = sample_.channels;
-        uint32_t a = start + uint32_t(uint64_t(len) * uint32_t(x) / uint32_t(columns));
-        uint32_t b = start + uint32_t(uint64_t(len) * uint32_t(x + 1) / uint32_t(columns));
         if (b <= a) b = a + 1;
         if (b > sample_.frames) b = sample_.frames;
         const uint32_t stride = (b - a) / 24 + 1;
@@ -1752,10 +1750,18 @@ private:
             }
             if (c.used < slot->used) slot = &c;   // the least recently used, for a miss
         }
+        // Column x starts at len * x / w, stepped without a 64-bit divide: a modulated segment misses the cache
+        // every frame, and OVERVIEW's eight lanes then spent 13 % of the processor in __c6xabi_divull.
+        const uint32_t step = len / uint32_t(w), rest = len % uint32_t(w);
+        uint32_t a = start, carry = 0;
         float loudest = 0;
         for (int x = 0; x < w; x++) {
-            out[x] = column_level(start, len, x, w);
+            uint32_t b = a + step;
+            carry += rest;
+            if (carry >= uint32_t(w)) { carry -= uint32_t(w); b++; }
+            out[x] = column_level(a, b);
             if (out[x] > loudest) loudest = out[x];
+            a = b;
         }
         const float gain = loudest > 0.0316f ? 1.0f / loudest : 31.6f;
         for (int x = 0; x < w; x++)

@@ -316,8 +316,11 @@ PERFORM only from PERFORM); PERFORM effects also on the picture; knobs TRAIL STI
 (files still load). 30 fps while it shows (frame_rate). Cost, stress project on the emulator: audio unchanged (29.6 %),
 L2 misses an audio frame 2.9 (OVERVIEW: 9.6); the picture ~2 % of the processor once its loops went to cl6x kernels
 (cer_ink_whirl, cer_ink_advect, cer_ink_show; as GCC C++ it was 15 %). engine_.playing is never set: the transport is
-enaga::clock::running(). Found while measuring, not fixed: on OVERVIEW, __c6xabi_divull takes 13 % of the processor
-and something at 0xc04273f0 6 L2 misses an audio frame.
+enaga::clock::running(). Found while measuring: on OVERVIEW, __c6xabi_divull took 13 % of the processor, from
+normalized_levels: the stress project's modulators move every segment, so the level cache misses every frame and each
+lane worked out 84 columns' bounds with two 64-bit divides each. Now stepped without a divide (exactly len * x / w); the
+13 % went to idle. Left: the misses' scattered sample reads, 5.7 L2 misses an audio frame (0xc04273f0, in
+normalized_levels); the audio's time didn't change with them on the emulator.
 
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
