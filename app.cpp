@@ -84,7 +84,7 @@ constexpr int kTrackKnobs[kTrackScreens][4] = {
 
 // The global screens' parameters, in groups of four (-1 a blank); SELECT LEFT / RIGHT flips the groups.
 constexpr int kOverviewSlots[] = {kBpm, kSwing, kMaster, -1};
-constexpr int kProjectSlots[] = {kBpm, kSwing, kMaster, -1,
+constexpr int kProjectSlots[] = {kBpm, kSwing, kMaster, kTune,
                                  kGlitch, kFlash, kAutoplay, kSceneQuantize};   // the project's settings
 constexpr int kSampleSlots[] = {kSegMode, kSegMin, kSegMax, -1};
 // A slot from kTrackSlot on is the selected track's parameter (slot - kTrackSlot), not a project one.
@@ -154,6 +154,8 @@ public:
         mixer_page_.set_columns(true);
         knobs_.set_acceleration(false);
         global_page_.set_acceleration(false);
+        knobs_.set_user(const_cast<int16_t *>(&engine_.global[kTune]));   // SPEED shows its note with TUNE on
+        global_page_.set_user(const_cast<int16_t *>(&engine_.global[kTune]));
         mod_page_.set_acceleration(false);
         mixer_page_.set_acceleration(false);
         open_page(kPlay);
@@ -746,7 +748,7 @@ private:
             return true;
         }
         if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
-        if (g < 0 || g == kBpm || g == kMaster || g == kDelayReturn || g == kReverbReturn) return false;
+        if (g < 0 || g == kBpm || g == kMaster || g == kTune || g == kDelayReturn || g == kReverbReturn) return false;
         if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize) return false;
         if (g == kSceneDrift || g == kSceneStray) return false;
         e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];

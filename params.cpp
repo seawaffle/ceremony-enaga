@@ -35,7 +35,20 @@ void fmt_decimate(int v, char *out, int size, void *) {
     if (v >= 200) { Line("OFF").copy_to(out, size); return; }
     format_hz(decimate_hz(float(v)), out, size);
 }
-void fmt_speed(int v, char *out, int size, void *) { Line().fixed(v, 2).copy_to(out, size); }
+// With TUNE on (user: the project's kTune, as the track pages give it), the note: +7 up a fifth, <+7 backwards.
+void fmt_speed(int v, char *out, int size, void *user) {
+    const int tune = user ? *static_cast<const volatile int16_t *>(user) : 0;
+    int note = 0;
+    if (!tune || (v < 0 ? -v : v) * 16 < 100) {   // off, or too slow to tune
+        Line().fixed(v, 2).copy_to(out, size);
+        return;
+    }
+    tuned_speed(float(v) * 0.01f, tune, &note);
+    Line text;
+    if (v < 0) text.add('<');
+    text.add(note < 0 ? '-' : '+').number(note < 0 ? -note : note);
+    text.copy_to(out, size);
+}
 void fmt_pan(int v, char *out, int size, void *) {
     if (v == 0) { Line("C").copy_to(out, size); return; }
     Line().add(v < 0 ? 'L' : 'R').number(v < 0 ? -v : v).copy_to(out, size);
@@ -312,7 +325,36 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {.name = "TEAR", .min = 0, .max = 100, .initial = 35, .unit = "%"},
     {.name = "POUR", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "LATHE", .min = 0, .max = 100, .initial = 0, .unit = "%"},
+    {.name = "TUNE", .min = 0, .max = 5, .initial = 0, .labels = kScales},
 };
+
+const int8_t kScaleDegrees[6][13] = {
+    {-1},
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1},
+    {0, 2, 4, 5, 7, 9, 11, -1},
+    {0, 2, 3, 5, 7, 8, 10, -1},
+    {0, 2, 4, 7, 9, -1},
+    {0, 3, 5, 7, 10, -1},
+};
+
+float tuned_speed(float speed, int tune, int *note) {
+    if (note) *note = 0;
+    const float size = speed < 0.0f ? -speed : speed;
+    if (tune <= 0 || tune > 5 || size < 1.0f / 16.0f) return speed;
+    const float semis = 12.0f * enaga::dsp::log2(size);
+    const int octave = int(semis * (1.0f / 12.0f) + 8.0f) - 8;          // floor, from four octaves down
+    const float within = semis - 12.0f * float(octave);                  // 0-12
+    int best = 12;                                                       // the next octave's root
+    float best_d = 12.0f - within;
+    for (const int8_t *d = kScaleDegrees[tune]; *d >= 0; d++) {
+        const float diff = within > float(*d) ? within - float(*d) : float(*d) - within;
+        if (diff < best_d) { best_d = diff; best = *d; }
+    }
+    const int n = 12 * octave + best;
+    if (note) *note = n;
+    const float tuned = enaga::dsp::semitones(float(n));
+    return speed < 0.0f ? -tuned : tuned;
+}
 
 }  // namespace ceremony
 

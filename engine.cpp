@@ -128,7 +128,8 @@ void Engine::settings_for(int t, Settings &s, const float *mod) {
     s.sequence = v[kMode] >= 0.5f;
     s.division = int(v[kDivision]);
     if (s.division >= kDivisionCount) s.division %= kDivisionCount;   // never, from the knob: no divide each block
-    s.rate = v[kSpeed] * 0.01f;
+    s.rate = tuned_speed(v[kSpeed] * 0.01f, global[kTune]);   // the knob and its modulator's together: a melody
+    if (global[kTune]) sh.effective[kSpeed] = int16_t(s.rate * 100.0f + (s.rate < 0.0f ? -0.5f : 0.5f));
     s.wx = int(v[kPerlinX] + 0.5f);
     s.wy = int(v[kPerlinY] + 0.5f);
     if (s.wx > kMaxWindowPos) s.wx = kMaxWindowPos;

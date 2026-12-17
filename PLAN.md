@@ -352,6 +352,14 @@ over in 0.2-0.8 s). tests/test_from.cpp; test_dice: 560 links of 2,730 that coul
 1,000 tracks alone found one at 1.000: a sequence, resonant low-pass (42) with DRIVE 29, nothing linked. The big roll now
 caps a low- or band-pass's RESONANCE at 30 where DRIVE is on or moved (user agreed, as for the high-pass): that track
 0.996.
+
+TUNE (user, 2026-12-17; phasing sequences turned down the same day: two tracks seldom share a pattern and segment, so
+there is nothing to phase against): kTune appended to GlobalParam, in PROJECT's empty fourth slot, the Turing SCALE's
+scales (kScaleDegrees moved to params.cpp). settings_for: s.rate = tuned_speed(knob and modulator together) (user:
+modulators snap too, so they play melodies); effective[kSpeed] the tuned speed. Counted in semitones from 1.00, sign
+kept, nearest degree or the next octave's root; slower than 1/16 untouched (passing through standing still). SPEED's
+knob shows the note (+7, <+7 backwards) through ParamPage::set_user. Spared by page rolls, like BPM. Rolls unchanged:
+they already favour octaves. tests/test_tune.cpp.
 Then (user, 2026-12-17) BENCH's MAX by insert type, tools/bench.py, mean: HALO 31.0, DUST 26.5, TONE 25.7, CHIME 25.3,
 TWIN 24.8, VOWEL 24.8, none 20.3. MAX now has HALO (kBenchInsert; BLUR 100). Profiled: Insert::halo's own C++ was 4.0 %
 of the processor, mostly the loops reading the line's tail and writing the block into it (GCC: a 4-cycle wait after each

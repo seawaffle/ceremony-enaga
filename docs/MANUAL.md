@@ -93,7 +93,7 @@ track's hits (TRIG, FROM a sequence that isn't muted): about one in five of thos
 everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings the old tracks back, segments too, until
 you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
 
-On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, a modulator's TYPE and SYNC, DRIFT and
+On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, TUNE, a modulator's TYPE and SYNC, DRIFT and
 STRAY, CREEP and a modulator's depth on it, and the project's settings. On a modulator's depths, each comes up 0 half the time.
 Only the big roll on OVERVIEW rolls CREEP, and leaves it off more often than not.
 
@@ -112,7 +112,8 @@ The segment, with its playhead. On a loop too short to follow, the playhead beco
 
 - **MODE**: DRONE loops the segment. SEQ plays it once per trigger.
 - **DIV**: how often the pattern steps, from 1/1 to 1/16T. A `D` is dotted, a `T` a triplet.
-- **SPEED**: -2.00 to 2.00. Negative plays backwards; 0 stands still.
+- **SPEED**: -2.00 to 2.00. Negative plays backwards; 0 stands still. With [TUNE](#project) on, it shows the note
+  instead: +7 is a fifth up, -12 an octave down, `<` in front backwards.
 - **LEVEL**
 
 <br clear="right">
@@ -257,7 +258,11 @@ If Enaga's clock source is MIDI or SYNC IN, the tempo and the transport follow t
 <img src="screens/project.png" width="256" align="right" alt="PROJECT">
 
 The project's name and sample, its tempo and swing, and the audio load: the bar is the average, the mark the highest so
-far. The first four knobs are OVERVIEW's; SELECT brings up the [project's settings](#project-settings).
+far. The first three knobs are OVERVIEW's; SELECT brings up the [project's settings](#project-settings).
+
+- **TUNE**: OFF, or a scale (CHROM, MAJOR, MINOR, PMAJ, PMIN) every track's SPEED snaps to, counted from the sample's
+  own pitch at 1.00. It snaps after the modulators, so one moving SPEED plays the scale's notes: a TURING a melody, a
+  WAVE an arpeggio. Backwards stays backwards; slower than 1/16 isn't tuned. F1 + CLR leaves it alone.
 
 **OK** opens the file menu:
 

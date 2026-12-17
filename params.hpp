@@ -60,8 +60,15 @@ enum GlobalParam {
     kSceneDrift, kSceneStray,                        // SCENES: tracks crossing to other scenes by themselves (drift.hpp)
     kVisTrail, kVisStir, kVisTear, kVisPour,         // the visualizer's knobs (visual.hpp)
     kVisLathe,                                       // and its VALUE
+    kTune,                                           // SPEED snapped to a scale's notes (kScales; 0 OFF): tuned_speed
     kGlobalParamCount
 };
+// Scale degrees in semitones, each list ending -1: kScales' (CHROM, MAJOR, MINOR, PMAJ, PMIN; 0, OFF, has none).
+extern const int8_t kScaleDegrees[6][13];
+// A speed (1 the sample's own pitch; below 0 backwards) on the nearest note of scale `tune`, counted in semitones from
+// 1; its direction kept. Unchanged with tune 0 (OFF), or slower than 1/16 (four octaves down). `note`, if given: the
+// semitones, or 0 where unchanged. Audio and main context.
+float tuned_speed(float speed, int tune, int *note = nullptr);
 // kSceneQuantize: what a scene recall waits for while the transport runs (0 nothing), and that in clock ticks.
 extern const char *const kQuantizeNames[4];   // "OFF", "STEP", "BEAT", "BAR"
 extern const int kQuantizeTicks[4];           // a STEP is a 1/16
