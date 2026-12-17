@@ -36,7 +36,7 @@ store it as a scene, and roll again.
 |---|---|---|
 | Lower row of pads, 1-8 | Selects a track | Mutes it |
 | Upper row of pads, 1-7 | PLAY, SLICE, PATTERN, FILTER, COLOUR, MIX, MOD | |
-| F2 | OVERVIEW | |
+| F2 | OVERVIEW | The [visualizer](#visualizer) |
 | F3 | PROJECT | |
 | F4 | SAMPLE | Records a [take](#recording-a-take) |
 | F5 | Play, with every track [from the top](#the-idea) / stop | Starts again from the top |
@@ -354,6 +354,28 @@ screen's key leaves and lets go of everything.
   right below.
 
 <br clear="right">
+
+### VISUALIZER
+
+**F1 + F2**: the whole screen becomes ink in water. Each track is an unseen current circling the screen, stirring the
+ink as strongly as the track is loud. A drone pours ink where its current is; a sequence's hit drops a ring that spreads
+and smears; a track crossing to a new segment (a scene, DRIFT) drops a bright one. A crushed track's ink is blocky, a
+HALO track's wide and soft, and a DUST track scatters specks. A muted track, or a stopped transport, stirs nothing.
+
+The music goes on as everywhere else. The pads work as on [PERFORM](#perform): the upper ones hold the effects, the lower
+ones choose the tracks, F1 + a lower pad mutes, and STEP recalls scenes. The effects also act on the picture: SKIP repeats
+a band of it, REVERSE turns the currents back, DROPOUT blacks out bands, FREEZE holds it, SEEK jumps it about, PHASE
+pulls its right half out of step, and AGE wears it down. Any other screen's key leaves.
+
+| Knob | | |
+|---|---|---|
+| A | **TRAIL** | How long the ink lasts: from a moment to seconds |
+| B | **STIR** | How strongly the currents move it, and how fast the rings spread |
+| C | **TEAR** | How often a hit tears a band of the picture sideways, and how far |
+| D | **POUR** | How much the drones pour, against how much the hits splash |
+
+The knob you turn shows its value along the bottom for a moment. The four are kept with the project. The screen draws at
+30 frames a second here (20 elsewhere); the visualizer takes about 2 % of the processor, none of it from the sound.
 
 ### MIXER
 

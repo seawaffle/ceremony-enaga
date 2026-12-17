@@ -112,6 +112,16 @@ void cer_halo_out(const float *w_l, const float *w_r, float *l, float *r, float 
 // 12 a side (left, right): x1 x2, then each formant's y1 y2 at 2, 6, 10; l, r become dry x themselves + wet x the sum.
 void cer_vowel(float *l, float *r, int n, const float *k, float *state, float dry, float wet);
 
+// The visualizer (visual.cpp): one row `y` of its ink carried along the currents. row_x / row_y: the currents at the
+// row's 33 grid columns (a point every 4 pixels), in pixels; each pixel takes the ink from where its current, between
+// the two columns about it, comes from (to the nearest pixel, wrapping round the 128 x 128 field), times keep / 65536.
+// Adds one track's whirl to the visualizer's currents, on the 33 x 33 grid (a point every 4 pixels): round (sx, sy),
+// strength / (d^2 + 120) a pixel away from it, at right angles to it.
+void cer_ink_whirl(float *vx, float *vy, float sx, float sy, float strength);
+// The ink as greys 0-15 (its top four bits), into both `shown` and `pixels`.
+void cer_ink_show(const uint16_t *field, uint8_t *shown, uint8_t *pixels, int n);
+void cer_ink_advect(const uint16_t *field, uint16_t *out, int y, const float *row_x, const float *row_y, uint32_t keep);
+
 #ifdef __cplusplus
 }
 #endif

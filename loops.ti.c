@@ -547,3 +547,35 @@ void cer_vowel(float *restrict l, float *restrict r, int n, const float *restric
         s[2] = p0; s[3] = q0; s[6] = p1; s[7] = q1; s[10] = p2; s[11] = q2;
     }
 }
+
+void cer_ink_advect(const uint16_t *restrict field, uint16_t *restrict out, int y, const float *restrict row_x,
+                    const float *restrict row_y, uint32_t keep) {
+    const float fy = (float)y + 1024.5f, quarter[4] = {0.0f, 0.25f, 0.5f, 0.75f};
+    for (int x = 0; x < 128; x++) {
+        const int g = x >> 2;
+        const float f = quarter[x & 3];
+        const float vx = row_x[g] + (row_x[g + 1] - row_x[g]) * f, vy = row_y[g] + (row_y[g + 1] - row_y[g]) * f;
+        const int from_x = (int)((float)x + 1024.5f - vx) & 127, from_y = (int)(fy - vy) & 127;   /* +1024: positive */
+        out[x] = (uint16_t)(((uint32_t)field[from_y * 128 + from_x] * keep) >> 16);
+    }
+}
+
+void cer_ink_whirl(float *restrict vx, float *restrict vy, float sx, float sy, float strength) {
+    for (int gy = 0; gy < 33; gy++) {
+        const float dy = (float)(gy * 4) - sy;
+        float *restrict ox = vx + gy * 33, *restrict oy = vy + gy * 33;
+        for (int gx = 0; gx < 33; gx++) {
+            const float dx = (float)(gx * 4) - sx, f = strength * enaga_reciprocal(dx * dx + dy * dy + 120.0f);
+            ox[gx] -= dy * f;
+            oy[gx] += dx * f;
+        }
+    }
+}
+
+void cer_ink_show(const uint16_t *restrict field, uint8_t *restrict shown, uint8_t *restrict pixels, int n) {
+    for (int i = 0; i < n; i++) {
+        const uint8_t g = (uint8_t)(field[i] >> 12);
+        shown[i] = g;
+        pixels[i] = g;
+    }
+}

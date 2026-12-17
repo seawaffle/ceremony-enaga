@@ -19,6 +19,7 @@
 #include "gfx.hpp"
 #include "project.hpp"
 #include "take.hpp"
+#include "visual.hpp"
 
 using namespace ceremony;
 using enaga::ui::Action;
@@ -56,12 +57,13 @@ enum Screen {
     kOverview, kProject, kSample, kFx, kMixer, kSceneList,        // the whole piece's
     kMenu, kBrowser, kBench,
     kPerform,                                                   // F1 + F6: the pads play effects
+    kVisual,                                                    // F1 + F2: the visualizer, the pads as on PERFORM
 };
 constexpr int kTrackScreens = 7;
 constexpr int kScreenPads[kTrackScreens] = {1, 3, 5, 7, 9, 11, 13};   // the upper row, left to right
 const char *const kScreenNames[] = {"PLAY", "SLICE", "PATTERN", "FILTER", "COLOUR", "MIX", "MOD",
                                     "OVERVIEW", "PROJECT", "SAMPLE", "FX", "MIXER", "SCENES", "FILE", "FILES", "BENCH",
-                                    "PERFORM"};
+                                    "PERFORM", "VISUAL"};
 
 int screen_of_pad(int pad) {
     for (int s = 0; s < kTrackScreens; s++)
@@ -94,6 +96,7 @@ constexpr int kFxSlots[] = {kDelayTime, kDelayFeedback, kDelayTone, kDelayPingPo
                             kReverbErode, kReverbHold, -1, -1};   // the returns: MIXER, OUTPUT
 const char *const kFxGroups[] = {"DELAY", "WEAR", "REVERB", "GRAIN"};
 constexpr int kSceneSlots[] = {kSceneDrift, kSceneStray, -1, -1};
+constexpr int kVisualSlots[] = {kVisTrail, kVisStir, kVisTear, kVisPour};
 constexpr int kMaxGlobalSlots = 16;
 
 const char *const kFileMenuItems[] = {"LOAD SAMPLE", "LOAD PROJECT", "SAVE PROJECT", "SAVE PROJECT AS", "BENCH"};
@@ -252,7 +255,7 @@ public:
             else if (func_) roll_page();
             else undo_roll();
             return;
-        case ENAGA_KEY_F2: open_page(kOverview); return;
+        case ENAGA_KEY_F2: open_page(func_ ? kVisual : kOverview); return;
         case ENAGA_KEY_F3: open_page(kProject); return;
         case ENAGA_KEY_F4: if (func_) take_key(); else open_page(kSample); return;
         case ENAGA_KEY_F6: open_page(func_ ? kPerform : kFx); return;
@@ -344,7 +347,7 @@ public:
     void on_pad_press(int pad, int) override {
         if (text_.active() || dialog_.active() || page_ == kBench) return;
         const int screen = screen_of_pad(pad);
-        if (page_ == kPerform && screen >= 0) { perform_press(screen); return; }
+        if (performing() && screen >= 0) { perform_press(screen); return; }
         if (screen == kMod && page_ == kMod) { select_mod(mod_ + 1); return; }   // again: the next modulator
         if (screen >= 0) { open_page(Screen(screen)); return; }
         const int t = track_of_pad(pad);
@@ -355,7 +358,7 @@ public:
             return;
         }
         if (func_) { engine_.track[t].mute = !engine_.track[t].mute; return; }
-        if (page_ == kPerform) { engine_.perform_feed = engine_.perform_feed ^ (1u << t); return; }
+        if (performing()) { engine_.perform_feed = engine_.perform_feed ^ (1u << t); return; }
         select_track(t);
     }
 
@@ -375,6 +378,8 @@ public:
     // all). Knob A is where the effect last pressed starts, B how far pressure pushes it. Of the effects that read the
     // ring, the last pressed is heard; let go, the one held before it comes back.
 
+    bool performing() const { return page_ == kPerform || page_ == kVisual; }
+
     static bool perform_reads(int e) { return e == kPfSkip || e == kPfReverse || e == kPfSeek || e == kPfPhase; }
 
     void perform_press(int e) {
@@ -382,7 +387,11 @@ public:
         perform_order_[e] = ++perform_presses_;
         engine_.perform_held = engine_.perform_held | (1u << e);
         perform_pick_reader();
-        if (e != perform_shown_) { perform_shown_ = e; turned_ms_[0] = 0; open_page(kPerform); }
+        if (e != perform_shown_) {   // PERFORM's knob A is the last pressed's (the visualizer keeps its own knobs)
+            perform_shown_ = e;
+            turned_ms_[0] = 0;
+            if (page_ == kPerform) open_page(kPerform);
+        }
     }
 
     void perform_release(int e) {
@@ -437,6 +446,7 @@ public:
                 break;
             case kBench: draw_bench(canvas); break;
             case kPerform: draw_perform(canvas); break;
+            case kVisual: draw_visual(canvas); break;
             }
         }
         draw_glitch(canvas);
@@ -456,7 +466,8 @@ private:
         switch (page_) {
         case kMod: return &mod_page_;
         case kMixer: return &mixer_page_;
-        case kOverview: case kProject: case kSample: case kFx: case kSlice: case kPerform: case kSceneList: return &global_page_;
+        case kOverview: case kProject: case kSample: case kFx: case kSlice: case kPerform: case kSceneList: case kVisual:
+            return &global_page_;
         case kMenu: case kBrowser: case kBench: return nullptr;
         default: return &knobs_;
         }
@@ -464,7 +475,9 @@ private:
 
     void open_page(Page page) {
         if (page != page_) for (uint32_t &t : turned_ms_) t = 0;
-        if (page_ == kPerform && page != kPerform) perform_release_all();   // its pads mean something else now
+        if (performing() && page != kPerform && page != kVisual) perform_release_all();   // its pads mean something else now
+        if (page == kVisual && page_ != kVisual) open_visual();
+        if (page_ == kVisual && page != kVisual) enaga::system::frame_rate(20);
         page_ = page;
         if (track_screen(page) && page != kMod && page != kSlice) {
             static const int kInsertKnobs[4] = {kInsert, kInsertA, kInsertB, kInsertMix};
@@ -479,7 +492,7 @@ private:
             knobs_.show_group(0);
         } else if (current_page() == &global_page_) {
             const int perform_slots[] = {kPerfSkip + perform_shown_, kPerfPush, -1, -1};
-            const int *slots = page == kPerform ? perform_slots : page == kSceneList ? kSceneSlots : page == kFx ? kFxSlots : page == kSample ? kSampleSlots : page == kSlice ? kSliceSlots
+            const int *slots = page == kPerform ? perform_slots : page == kVisual ? kVisualSlots : page == kSceneList ? kSceneSlots : page == kFx ? kFxSlots : page == kSample ? kSampleSlots : page == kSlice ? kSliceSlots
                              : page == kProject ? kProjectSlots : kOverviewSlots;
             global_count_ = page == kFx ? int(sizeof kFxSlots / sizeof kFxSlots[0])
                           : page == kProject ? int(sizeof kProjectSlots / sizeof kProjectSlots[0]) : 4;
@@ -1514,7 +1527,7 @@ private:
             else if (sh.values[kMode]) g = flash ? 10 : 2;       // sequence: green, flashing on triggers
             else b = sh.sounding ? 3 : 1;                       // drone: blue
             if (sh.solo) { r = 0; g = 6; b = 6; }
-            if (page_ == kPerform) {   // the tracks that feed the effects, warm; with none chosen, all of them, faintly
+            if (performing()) {   // the tracks that feed the effects, warm; with none chosen, all of them, faintly
                 const uint32_t feed = engine_.perform_feed;
                 const int glow = !feed ? 2 : (feed >> t) & 1u ? 8 : 0;
                 r = glow; g = glow / 2; b = 0;
@@ -1546,7 +1559,7 @@ private:
         // The upper pads: the open track screen warm and bright, the others a faint glow. The F keys: the open
         // global screen's lit. (Enaga sends only the LEDs that change.)
         for (int sc = 0; sc < kTrackScreens; sc++) {
-            if (page_ == kPerform) {
+            if (performing()) {
                 const bool held = (engine_.perform_held >> sc) & 1u;
                 enaga::pad_led(kScreenPads[sc], held ? 10 : 1, held ? 10 : 1, held ? 10 : 3);
             } else if (sc == page_) enaga::pad_led(kScreenPads[sc], 10, 5, 1);
@@ -1555,7 +1568,7 @@ private:
         static const int kGlobalKeys[][2] = {{ENAGA_KEY_F2, kOverview}, {ENAGA_KEY_F3, kProject}, {ENAGA_KEY_F4, kSample},
                                              {ENAGA_KEY_F6, kFx}, {ENAGA_KEY_F7, kMixer}, {ENAGA_KEY_F8, kSceneList}};
         for (const auto &k : kGlobalKeys) {
-            const bool open = page_ == k[1] || (k[1] == kFx && page_ == kPerform) || (k[1] == kProject && (page_ == kMenu || (page_ == kBrowser && browse_project_)))
+            const bool open = page_ == k[1] || (k[1] == kFx && page_ == kPerform) || (k[1] == kOverview && page_ == kVisual) || (k[1] == kProject && (page_ == kMenu || (page_ == kBrowser && browse_project_)))
                               || (k[1] == kSample && page_ == kBrowser && !browse_project_);
             if (k[0] == ENAGA_KEY_F4 && take_.state() != Take::kIdle) {
                 const bool lit = take_.state() != Take::kArmed || (now_ / 250) % 2;
@@ -2687,6 +2700,67 @@ private:
     // strips the knobs hold now framed.
     // PERFORM: what the pads do, over a picture of the ring: its last 2.7 s, now at the right, with where each side is
     // being read. The upper cells are the upper pads, each filled to its effect's amount; the lower the tracks.
+    // ---------------------------------------------------------------- the visualizer
+    //
+    // Ink in water (visual.hpp), the whole screen, at 30 frames a second. What it is given: each track's level as heard
+    // (none while stopped), its triggers and new segments since the last frame, what it is (drone or sequence; crushed,
+    // HALO, DUST); and the PERFORM effects held. A knob turned shows its name and value along the bottom for a moment.
+
+    void open_visual() {
+        if (!visual_ready_) visual_ready_ = visual_.init(0x1A4Bu);
+        visual_.clear();
+        for (int t = 0; t < kTracks; t++) {
+            visual_triggers_[t] = engine_.track[t].triggers;
+            visual_serial_[t] = engine_.track[t].segment_serial;
+            visual_level_[t] = 0.0f;
+        }
+        visual_ms_ = now_;
+        enaga::system::frame_rate(30);
+        if (!visual_ready_) notice_.show("NOT ENOUGH MEMORY");
+    }
+
+    void draw_visual(enaga::Canvas &canvas) {
+        Visual::Track tracks[kTracks];
+        bool any_solo = false;
+        for (int t = 0; t < kTracks; t++) any_solo = any_solo || engine_.track[t].solo;
+        const bool playing = enaga::clock::running();
+        for (int t = 0; t < kTracks; t++) {
+            const TrackShared &sh = engine_.track[t];
+            const bool audible = playing && (any_solo ? sh.solo : !sh.mute);
+            const float now = audible ? clamp01(enaga::dsp::sqrt(sh.peak) * 2.0f) : 0.0f;
+            visual_level_[t] = now > visual_level_[t] ? now : visual_level_[t] * 0.8f;
+            Visual::Track &v = tracks[t];
+            v.level = visual_level_[t];
+            v.drone = sh.values[kMode] == 0;
+            v.crush = sh.effective[kBits] <= 12 || sh.effective[kDecimate] <= 180;
+            v.halo = sh.values[kInsert] == kInsertHalo;
+            v.dust = sh.values[kInsert] == kInsertDust;
+            v.hit = audible && sh.triggers != visual_triggers_[t];
+            v.cross = audible && sh.segment_serial != visual_serial_[t];
+            visual_triggers_[t] = sh.triggers;
+            visual_serial_[t] = sh.segment_serial;
+        }
+        const uint32_t held = engine_.perform_held;
+        float held_s[kPerformEffects];
+        for (int e = 0; e < kPerformEffects; e++) {
+            if (!((held >> e) & 1u)) visual_held_ms_[e] = 0;
+            else if (!visual_held_ms_[e]) visual_held_ms_[e] = now_ ? now_ : 1;
+            held_s[e] = visual_held_ms_[e] ? float(now_ - visual_held_ms_[e]) * 0.001f : 0.0f;
+        }
+        const Visual::Knobs knobs = {float(engine_.global[kVisTrail]) * 0.01f, float(engine_.global[kVisStir]) * 0.01f,
+                                     float(engine_.global[kVisTear]) * 0.01f, float(engine_.global[kVisPour]) * 0.01f};
+        visual_.frame(tracks, knobs, held, held_s, float(now_ - visual_ms_) * 0.001f, canvas.data());
+        visual_ms_ = now_;
+        for (int k = 0; k < 4; k++) {   // the knob last turned, along the bottom
+            if (!turned_ms_[k] || now_ - turned_ms_[k] >= 1200) continue;
+            const enaga::ui::Param &p = kGlobalParams[kVisualSlots[k]];
+            const Line line = Line(p.name).add(' ').number(engine_.global[kVisualSlots[k]]).add('%');
+            canvas.rect(0, 117, 128, 11, 0);
+            gfx::tiny(canvas, (128 - gfx::tiny_width(line)) / 2, 120, line, 12);
+            break;
+        }
+    }
+
     void draw_perform(enaga::Canvas &canvas) {
         draw_header(canvas, false);
         const uint32_t held = engine_.perform_held, feed = engine_.perform_feed;
@@ -2935,6 +3009,11 @@ private:
     int tempo_set_ = -1;
     int perform_shown_ = kPfSkip;                   // whose amount knob A sets
     uint32_t perform_order_[kPerformEffects] = {}, perform_presses_ = 0;
+    Visual visual_;
+    bool visual_ready_ = false;
+    uint32_t visual_ms_ = 0, visual_triggers_[kTracks] = {}, visual_serial_[kTracks] = {};
+    uint32_t visual_held_ms_[kPerformEffects] = {};
+    float visual_level_[kTracks] = {};
     float meter_[kTracks + 1] = {}, hold_[kTracks + 1] = {};
     uint32_t hold_ms_[kTracks + 1] = {};
     int8_t scope_[128] = {};

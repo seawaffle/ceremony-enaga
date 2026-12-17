@@ -307,6 +307,18 @@ tests/test_creep.cpp. The big roll's high-pass resonance now stays at 0-30 (roll
 and test_dice found a resonant high-pass on a bass fundamental saturating at 1.000; the released odds could do it too).
 Over 5,000 rolled tracks about one in a thousand still peaks 0.9-0.999, resonant low-passes with drive: left.
 
+Visualizer (user, 2026-12-16; built the same day on branch creep, not yet run on a unit): abstract, not a port of the
+Rust ceremony's. Four sketched in the browser (moiré, ink in water, sediment, scratched disc); the user chose ink in
+water. visual.cpp: eight currents (a whirl round a source each, circling slowly) on a 33 x 33 grid, spread between; the
+field 16-bit, carried along them to the nearest pixel and faded by TRAIL; drones pour at their source, hits and new
+segments drop rings. F1 + F2 (user); pads as on PERFORM (performing(): kPerform or kVisual; perform_press opens
+PERFORM only from PERFORM); PERFORM effects also on the picture; knobs TRAIL STIR TEAR POUR appended to GlobalParam
+(files still load). 30 fps while it shows (frame_rate). Cost, stress project on the emulator: audio unchanged (29.6 %),
+L2 misses an audio frame 2.9 (OVERVIEW: 9.6); the picture ~2 % of the processor once its loops went to cl6x kernels
+(cer_ink_whirl, cer_ink_advect, cer_ink_show; as GCC C++ it was 15 %). engine_.playing is never set: the transport is
+enaga::clock::running(). Found while measuring, not fixed: on OVERVIEW, __c6xabi_divull takes 13 % of the processor
+and something at 0xc04273f0 6 L2 misses an audio frame.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
