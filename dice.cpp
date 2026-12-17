@@ -33,6 +33,7 @@ constexpr struct { int16_t weight, type, lo, hi; } kFilterOdds[] = {
 };
 constexpr Odds kResonanceOdds[] = {{kResonance, 75, 0, 30}, {kResonance, 25, 30, 70}};
 constexpr int kHighPassResonance = 30;
+constexpr int kDrivenResonance = 30;                   // a low- or band-pass's, where DRIVE is on or moved
 
 constexpr int kFewestHits = 2, kMostHits = 12;         // of the pattern's sixteen steps
 
@@ -179,6 +180,9 @@ void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid 
         }
         s.depth[o.param] = int8_t(random.next() & 0x10000 ? -depth : depth);
     }
+    // Driven into a resonant peak, a low- or band-pass can saturate the output too (about one roll in a thousand did).
+    if ((s.values[kDrive] > 0 || s.route[kDrive] >= 0) && s.values[kResonance] > kDrivenResonance)
+        s.values[kResonance] = kDrivenResonance;
     const uint32_t others = sequences & ~(1u << t);
     for (int m = 0; m < moved && others; m++) {
         int16_t *mod = s.mods[m];

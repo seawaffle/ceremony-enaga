@@ -348,7 +348,10 @@ SOURCE reused: rolls set SOURCE at random, so old projects' TRIG modulators woul
 RANGE while SYNC is TRIG (WAVE's setup fills two pages; TURING's spills onto a third); the line under the scope ON T3,
 ENV's SOURCE as T5. The big roll (user: "a small chance"): of the modulators that move something, not ENV, not a
 window's slide, 20 % become TRIG FROM a track in sequence and not muted (all MODEs rolled first), RATE 125-160 (a wave
-over in 0.2-0.8 s). tests/test_from.cpp; test_dice: 560 links of 2,730 that could.
+over in 0.2-0.8 s). tests/test_from.cpp; test_dice: 560 links of 2,730 that could. The extra draws reshuffled the rolls and test_dice's
+1,000 tracks alone found one at 1.000: a sequence, resonant low-pass (42) with DRIVE 29, nothing linked. The big roll now
+caps a low- or band-pass's RESONANCE at 30 where DRIVE is on or moved (user agreed, as for the high-pass): that track
+0.996.
 Then (user, 2026-12-17) BENCH's MAX by insert type, tools/bench.py, mean: HALO 31.0, DUST 26.5, TONE 25.7, CHIME 25.3,
 TWIN 24.8, VOWEL 24.8, none 20.3. MAX now has HALO (kBenchInsert; BLUR 100). Profiled: Insert::halo's own C++ was 4.0 %
 of the processor, mostly the loops reading the line's tail and writing the block into it (GCC: a 4-cycle wait after each
