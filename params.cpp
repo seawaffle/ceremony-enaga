@@ -306,6 +306,7 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {.name = "STIR", .min = 0, .max = 100, .initial = 55, .unit = "%"},
     {.name = "TEAR", .min = 0, .max = 100, .initial = 35, .unit = "%"},
     {.name = "POUR", .min = 0, .max = 100, .initial = 50, .unit = "%"},
+    {.name = "LATHE", .min = 0, .max = 100, .initial = 0, .unit = "%"},
 };
 
 }  // namespace ceremony

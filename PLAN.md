@@ -328,6 +328,17 @@ settings_for's parameter loop (2.6 %, ~54 cycles a parameter). Now cer_peak2, ce
 tabled in Engine::init), held bit for bit to the old loops in tests/test_kernels.cpp; cl6x pipelines them at ii 4, 4
 and 7. Stress project on the emulator, mean / p99 / peak: 29.6 / 32.6 / 33.0 % -> 24.0 / 25.1 / 25.4 % (unit estimate
 ~39 -> ~32 %). Left in GCC: Engine::render (3 %, spread thin) and Modulators::step (1.5 %, branchy).
+
+Visualizer, LATHE and folded effects (user, 2026-12-17): of morphs sketched in the browser for VALUE (suminagashi,
+drain / fountain, record, blotting paper, then lathe and tape crossing suminagashi with record) the user chose lathe,
+without a record label in the middle; and asked that the PERFORM effects stay when let go. kVisLathe appended to
+GlobalParam (files still load); VALUE on the visualizer turns it (F1: in fives), not the track. Lathe: each track's
+source drawn to a needle at radius 12 + 6.6 t, every track cutting its level there, whirls down to 10 %, fade up to 14
+times slower, rings giving way to marbling drops (Visual::push: a point d out goes to sqrt(d^2 + area), 5 steps a drop,
+at most 2 steps a frame); the view turned with the disc by cer_ink_turn, a row a call (a nested loop became a reloading
+SPLOOP the emulator cannot run). Effects now work on the field before it is shown (tears once, SEEK a jump at a time,
+AGE's wear an eighth a frame, PHASE halved); shown_ dropped. Stress project on the emulator: the visualizer 2.3 % of
+the processor, 3.0 % at LATHE 100; audio unchanged (27.6 / 28.5 / 28.5 %).
 Then (user, 2026-12-17) BENCH's MAX by insert type, tools/bench.py, mean: HALO 31.0, DUST 26.5, TONE 25.7, CHIME 25.3,
 TWIN 24.8, VOWEL 24.8, none 20.3. MAX now has HALO (kBenchInsert; BLUR 100). Profiled: Insert::halo's own C++ was 4.0 %
 of the processor, mostly the loops reading the line's tail and writing the block into it (GCC: a 4-cycle wait after each

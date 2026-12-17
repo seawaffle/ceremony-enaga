@@ -304,6 +304,13 @@ public:
         if (text_.active()) { text_.encoder(encoder, delta); return; }
         if (page_ == kMenu) { list_.encoder(encoder, delta); return; }
         if (page_ == kBrowser) { browser_.encoder(encoder, delta); return; }
+        if (encoder == 4 && page_ == kVisual) {   // VALUE: LATHE (F1: in fives)
+            const enaga::ui::Param &p = kGlobalParams[kVisLathe];
+            const int v = engine_.global[kVisLathe] + delta * (func_ ? 5 : 1);
+            engine_.global[kVisLathe] = int16_t(v < p.min ? p.min : v > p.max ? p.max : v);
+            turned_ms_[4] = now_;
+            return;
+        }
         if (encoder == 4) {   // VALUE: the track
             select_track(((track_ + delta) % kTracks + kTracks) % kTracks);
             return;
@@ -2754,16 +2761,18 @@ private:
             held_s[e] = visual_held_ms_[e] ? float(now_ - visual_held_ms_[e]) * 0.001f : 0.0f;
         }
         const Visual::Knobs knobs = {float(engine_.global[kVisTrail]) * 0.01f, float(engine_.global[kVisStir]) * 0.01f,
-                                     float(engine_.global[kVisTear]) * 0.01f, float(engine_.global[kVisPour]) * 0.01f};
+                                     float(engine_.global[kVisTear]) * 0.01f, float(engine_.global[kVisPour]) * 0.01f,
+                                     float(engine_.global[kVisLathe]) * 0.01f};
         visual_.frame(tracks, knobs, held, held_s, float(now_ - visual_ms_) * 0.001f, canvas.data());
         visual_ms_ = now_;
-        for (int k = 0; k < 4; k++) {   // the knob last turned, along the bottom
-            if (!turned_ms_[k] || now_ - turned_ms_[k] >= 1200) continue;
-            const enaga::ui::Param &p = kGlobalParams[kVisualSlots[k]];
-            const Line line = Line(p.name).add(' ').number(engine_.global[kVisualSlots[k]]).add('%');
+        int last = -1;   // the knob (or VALUE) last turned, along the bottom
+        for (int k = 0; k < 5; k++)
+            if (turned_ms_[k] && now_ - turned_ms_[k] < 1200 && (last < 0 || turned_ms_[k] > turned_ms_[last])) last = k;
+        if (last >= 0) {
+            const int g = last < 4 ? kVisualSlots[last] : kVisLathe;
+            const Line line = Line(kGlobalParams[g].name).add(' ').number(engine_.global[g]).add('%');
             canvas.rect(0, 117, 128, 11, 0);
             gfx::tiny(canvas, (128 - gfx::tiny_width(line)) / 2, 120, line, 12);
-            break;
         }
     }
 

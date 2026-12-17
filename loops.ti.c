@@ -572,11 +572,22 @@ void cer_ink_whirl(float *restrict vx, float *restrict vy, float sx, float sy, f
     }
 }
 
-void cer_ink_show(const uint16_t *restrict field, uint8_t *restrict shown, uint8_t *restrict pixels, int n) {
-    for (int i = 0; i < n; i++) {
-        const uint8_t g = (uint8_t)(field[i] >> 12);
-        shown[i] = g;
-        pixels[i] = g;
+void cer_ink_show(const uint16_t *restrict field, uint8_t *restrict pixels, int n) {
+    for (int i = 0; i < n; i++) pixels[i] = (uint8_t)(field[i] >> 12);
+}
+
+void cer_ink_turn(const uint16_t *restrict field, uint8_t *restrict row, int y, const uint8_t *restrict radius, float c,
+                  float s, uint32_t groove, uint32_t edge) {
+    const float dy = (float)y - 63.5f;
+    const uint8_t *restrict rr = radius + (y < 64 ? 63 - y : y - 64) * 64;
+    float px = 63.5f - 63.5f * c + dy * s + 1024.0f, py = 63.5f + 63.5f * s + dy * c + 1024.0f;   /* +1024: positive */
+    for (int x = 0; x < 128; x++) {
+        const uint32_t r = rr[x < 64 ? 63 - x : x - 64];
+        uint32_t v = field[((int)py & 127) * 128 + ((int)px & 127)];
+        v = r >= 63 ? (v * edge) >> 16 : v + (r & 1) * groove;
+        row[x] = (uint8_t)((v > 65535 ? 65535 : v) >> 12);
+        px += c;
+        py -= s;
     }
 }
 

@@ -131,8 +131,14 @@ void cer_vowel(float *l, float *r, int n, const float *k, float *state, float dr
 // Adds one track's whirl to the visualizer's currents, on the 33 x 33 grid (a point every 4 pixels): round (sx, sy),
 // strength / (d^2 + 120) a pixel away from it, at right angles to it.
 void cer_ink_whirl(float *vx, float *vy, float sx, float sy, float strength);
-// The ink as greys 0-15 (its top four bits), into both `shown` and `pixels`.
-void cer_ink_show(const uint16_t *field, uint8_t *shown, uint8_t *pixels, int n);
+// The ink as greys 0-15 (its top four bits).
+void cer_ink_show(const uint16_t *field, uint8_t *pixels, int n);
+// Row `y` of the ink as greys 0-15, the view turned by the angle whose cosine and sine are c and s (each pixel the
+// ink's nearest to it, turned back about the middle). radius: a quarter of the screen's pixels' whole distances from
+// the middle (64 x 64, from it outward). Every odd one gets `groove` more; from 63 out (past the disc) it is times
+// edge / 65536. A row a call: a loop nested in another here becomes one the emulator cannot run.
+void cer_ink_turn(const uint16_t *field, uint8_t *row, int y, const uint8_t *radius, float c, float s, uint32_t groove,
+                  uint32_t edge);
 void cer_ink_advect(const uint16_t *field, uint16_t *out, int y, const float *row_x, const float *row_y, uint32_t keep);
 
 #ifdef __cplusplus

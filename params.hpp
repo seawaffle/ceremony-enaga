@@ -58,6 +58,7 @@ enum GlobalParam {
     kPerfPush,                                       // effect starts (PerformEffect's order), and how far pressure pushes
     kSceneDrift, kSceneStray,                        // SCENES: tracks crossing to other scenes by themselves (drift.hpp)
     kVisTrail, kVisStir, kVisTear, kVisPour,         // the visualizer's knobs (visual.hpp)
+    kVisLathe,                                       // and its VALUE
     kGlobalParamCount
 };
 // kSceneQuantize: what a scene recall waits for while the transport runs (0 nothing), and that in clock ticks.

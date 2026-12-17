@@ -47,7 +47,7 @@ store it as a scene, and roll again.
 | Knobs A-D | The four parameters along the bottom of the screen | Turns in coarse steps |
 | Push a knob | Returns it to its default | |
 | SELECT left / right | The next four parameters, where a screen has more | |
-| VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator) | |
+| VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator; on the visualizer, VALUE turns [LATHE](#visualizer)) | |
 | OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
 | CLR | Undoes the last F1 + CLR or F1 + STEP | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
 
@@ -363,9 +363,15 @@ and smears; a track crossing to a new segment (a scene, DRIFT) drops a bright on
 HALO track's wide and soft, and a DUST track scatters specks. A muted track, or a stopped transport, stirs nothing.
 
 The music goes on as everywhere else. The pads work as on [PERFORM](#perform): the upper ones hold the effects, the lower
-ones choose the tracks, F1 + a lower pad mutes, and STEP recalls scenes. The effects also act on the picture: SKIP repeats
+ones choose the tracks, F1 + a lower pad mutes, and STEP recalls scenes. The effects also act on the ink: SKIP repeats
 a band of it, REVERSE turns the currents back, DROPOUT blacks out bands, FREEZE holds it, SEEK jumps it about, PHASE
-pulls its right half out of step, and AGE wears it down. Any other screen's key leaves.
+smears its right half, and AGE wears it down. What they do stays when you let go, and the currents carry it on. Any
+other screen's key leaves.
+
+**VALUE** turns **LATHE** (F1 + VALUE: in fives): the water becomes a spinning record. Each track is a needle at its own
+distance from the middle, cutting its level into its groove as the disc turns under it, and its hits drop marbling, ink
+and clear water by turns, that pushes the grooves out of true. The higher LATHE, the more the currents still, the
+slower the ink fades, and the faster the disc spins. At 0 it is water again, and what was cut drifts off.
 
 | Knob | | |
 |---|---|---|
@@ -374,8 +380,9 @@ pulls its right half out of step, and AGE wears it down. Any other screen's key 
 | C | **TEAR** | How often a hit tears a band of the picture sideways, and how far |
 | D | **POUR** | How much the drones pour, against how much the hits splash |
 
-The knob you turn shows its value along the bottom for a moment. The four are kept with the project. The screen draws at
-30 frames a second here (20 elsewhere); the visualizer takes about 2 % of the processor, none of it from the sound.
+The knob you turn shows its value along the bottom for a moment. The four, and LATHE, are kept with the project. The
+screen draws at 30 frames a second here (20 elsewhere); the visualizer takes about 2 % of the processor (3 % with LATHE
+up), none of it from the sound.
 
 ### MIXER
 

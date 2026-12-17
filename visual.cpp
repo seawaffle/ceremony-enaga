@@ -30,14 +30,18 @@ bool Visual::init(uint32_t seed) {
         if (!field_) return false;
         back_ = field_ + N * N;
     }
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            const float fx = float(x) + 0.5f, fy = float(y) + 0.5f;
+            radius_[y * 64 + x] = uint8_t(enaga::dsp::sqrt(fx * fx + fy * fy));
+        }
     clear();
     return true;
 }
 
 void Visual::clear() {
     if (field_) for (int i = 0; i < 2 * N * N; i++) field_[i] = 0;
-    for (uint8_t &g : shown_) g = 0;
-    ring_count_ = slip_count_ = band_count_ = 0;
+    ring_count_ = drop_count_ = band_count_ = 0;
     strip_y_ = -1;
 }
 
@@ -48,12 +52,18 @@ float Visual::random() {
     return float(seed_ >> 8) * (1.0f / 16777216.0f);
 }
 
-// Where track t's current is: going slowly round the middle, near and far by turns.
+// Where track t's current is: going slowly round the middle, near and far by turns; with LATHE, drawn towards its
+// needle, at its own radius on the line to the top of the screen as the view turns.
 void Visual::source(int t, float &x, float &y) const {
     const float a = angle_ + float(t) * (kTau / 8.0f);
     const float r = 26.0f + 18.0f * enaga::dsp::sin(angle_ * 0.7f + float(t));
     x = 64.0f + r * enaga::dsp::cos(a);
     y = 64.0f + r * enaga::dsp::sin(a);
+    if (lathe_ > 0.0f) {
+        const float na = -0.25f * kTau - spin_, nr = 12.0f + 6.6f * float(t);
+        x += (64.0f + nr * enaga::dsp::cos(na) - x) * lathe_;
+        y += (64.0f + nr * enaga::dsp::sin(na) - y) * lathe_;
+    }
 }
 
 void Visual::put(int x, int y, float v) {
@@ -63,27 +73,63 @@ void Visual::put(int x, int y, float v) {
     f = uint16_t(sum > 65535 ? 65535 : sum);
 }
 
+// One step of a marbling drop: a point d pixels from the middle goes out to sqrt(d^2 + area), and the middle takes the
+// drop's tone. Only where that moves the ink half a pixel or more; `back_` (written whole by the next step) holds the
+// ink as it was.
+void Visual::push(const Drop &d) {
+    const float reach = enaga::dsp::sqrt(d.area * float(d.steps + 1)) + d.area;
+    const int x0 = int(clamp(d.x - reach, 0.0f, float(N - 1))), x1 = int(clamp(d.x + reach, 0.0f, float(N - 1)));
+    const int y0 = int(clamp(d.y - reach, 0.0f, float(N - 1))), y1 = int(clamp(d.y + reach, 0.0f, float(N - 1)));
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) back_[y * N + x] = field_[y * N + x];
+    auto at = [this](int x, int y) {
+        return float(back_[(y < 0 ? 0 : y > N - 1 ? N - 1 : y) * N + (x < 0 ? 0 : x > N - 1 ? N - 1 : x)]);
+    };
+    for (int y = y0; y <= y1; y++) {
+        const float dy = float(y) - d.y;
+        for (int x = x0; x <= x1; x++) {
+            const float dx = float(x) - d.x, d2 = dx * dx + dy * dy;
+            if (d2 <= d.area) {
+                field_[y * N + x] = d.tone;
+                continue;
+            }
+            const float s = enaga::dsp::sqrt(1.0f - d.area * reciprocal(d2)), px = d.x + dx * s, py = d.y + dy * s;
+            const int ix = int(px + 1.0f) - 1, iy = int(py + 1.0f) - 1;   // floor, from -1 up
+            const float fx = px - float(ix), fy = py - float(iy);
+            const float top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * fx;
+            const float bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * fx;
+            field_[y * N + x] = uint16_t(top + (bottom - top) * fy);
+        }
+    }
+}
+
 void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
     const float frames = dt * 30.0f;              // the sketch's speeds were a 30th of a second's
     angle_ += float(dir) * dt * 0.08f;
     if (angle_ > 1000.0f || angle_ < -1000.0f) angle_ = 0.0f;
+    lathe_ = clamp(knobs.lathe, 0.0f, 1.0f);
+    spin_ += float(dir) * lathe_ * 0.035f * frames;
+    if (spin_ > kTau) spin_ -= kTau;
+    if (spin_ < -kTau) spin_ += kTau;
     const float stir = knobs.stir;
 
-    // The currents on the grid: each track a whirl round its source, one way or the other, as strong as it is loud.
+    // The currents on the grid: each track a whirl round its source, one way or the other, as strong as it is loud
+    // (with LATHE, the water stills as the disc turns).
     for (int i = 0; i < kGrid * kGrid; i++) vx_[i] = vy_[i] = 0.0f;
     for (int t = 0; t < 8; t++) {
         const Track &tr = tracks[t];
         if (tr.level < 0.02f) continue;
         float sx, sy;
         source(t, sx, sy);
-        const float strength = float(dir) * (t & 1 ? 1.0f : -1.0f) * tr.level * (0.4f + 3.0f * stir) * 60.0f * frames;
+        const float strength = float(dir) * (t & 1 ? 1.0f : -1.0f) * tr.level * (0.4f + 3.0f * stir) * 60.0f * frames
+                             * (1.0f - 0.9f * lathe_);
         cer_ink_whirl(vx_, vy_, sx, sy, strength);
     }
 
     // The ink carried along them (each pixel takes what was where the current brings it from), fading by TRAIL: a
-    // half-life of 50 ms to 3 s.
+    // half-life of 50 ms to 3 s; with LATHE, up to 14 times longer, so the grooves keep a few turns.
     const float half = 0.05f + 3.0f * knobs.trail * knobs.trail;
-    const uint32_t keep = uint32_t(65536.0f * exp2(-dt * reciprocal(half)));
+    const uint32_t keep = uint32_t(65536.0f * exp2(-dt * reciprocal(half) * (1.0f - 0.93f * lathe_)));
     for (int y = 0; y < N; y++) {
         const int gy = y / kCell;
         const float fy = float(y % kCell) * (1.0f / kCell);
@@ -100,7 +146,8 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
     back_ = swap;
 
     // What the tracks pour in: drones at their source (POUR: how much), dust about it, and a ring for each hit or new
-    // segment (POUR up: fainter).
+    // segment (POUR up: fainter). With LATHE every track cuts its level where its needle is, and the rings give way to
+    // marbling drops, ink and clear water by turns.
     const float pour = 2.0f * knobs.pour, splash = 1.5f - knobs.pour;
     for (int t = 0; t < 8; t++) {
         const Track &tr = tracks[t];
@@ -117,13 +164,27 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
                     else put(x, y, tr.halo ? v * 0.35f : v);
                 }
         }
+        if (tr.level >= 0.02f && lathe_ > 0.01f) {
+            const float v = tr.level * 0.5f * lathe_ * frames;
+            put(int(sx), int(sy), v);
+            put(int(sx + 0.5f), int(sy + 0.5f), v * 0.5f);
+        }
         if (tr.level >= 0.02f && tr.dust)
             for (int n = 0; n < 3; n++) put(int(sx + (random() - 0.5f) * 50.0f), int(sy + (random() - 0.5f) * 50.0f), tr.level * 0.8f);
-        if ((tr.hit || tr.cross) && ring_count_ < kRings) {
+        if (!tr.hit && !tr.cross) continue;
+        const float ring = (tr.cross ? 1.0f : tr.level * 0.9f * splash) * (1.0f - lathe_);
+        if (ring > 0.01f && ring_count_ < kRings) {
             Ring &g = rings_[ring_count_++];
             g.x = sx; g.y = sy; g.r = 1.0f; g.life = 1.0f;
-            g.v = tr.cross ? 1.0f : tr.level * 0.9f * splash;
+            g.v = ring;
             g.blocky = tr.crush; g.wide = tr.halo;
+        }
+        if (lathe_ > 0.02f && drop_count_ < kDrops) {
+            tone_ ^= uint8_t(1u << t);
+            const float r = (3.0f + 16.0f * lathe_) * 0.3f * (tr.cross ? 1.6f : tr.level > 0.5f ? tr.level : 0.5f);
+            Drop &d = drops_[drop_count_++];
+            d.x = sx; d.y = sy; d.area = r * r * 0.2f; d.steps = 5;
+            d.tone = (tone_ >> t) & 1u ? 0 : uint16_t(65535.0f * clamp(0.55f + 0.45f * tr.level, 0.0f, 1.0f));
         }
     }
     for (int j = 0; j < ring_count_;) {
@@ -147,6 +208,12 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
         }
         j++;
     }
+    for (int j = 0, done = 0; j < drop_count_ && done < kDropSteps; done++) {   // a busy moment's drops wait a frame
+        Drop &d = drops_[j];
+        push(d);
+        if (--d.steps <= 0) d = drops_[--drop_count_];
+        else j++;
+    }
 }
 
 void Visual::frame(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s, float dt, uint8_t *pixels) {
@@ -155,67 +222,59 @@ void Visual::frame(const Track *tracks, const Knobs &knobs, uint32_t held, const
         return;
     }
     dt = clamp(dt, 0.0f, 0.1f);
-    if (!((held >> kPfFreeze) & 1u)) {
-        step(tracks, knobs, dt, (held >> kPfReverse) & 1u ? -1 : 1);
-        cer_ink_show(field_, shown_, pixels, N * N);
-    } else {
-        for (int i = 0; i < N * N; i++) pixels[i] = shown_[i];
+    if (!((held >> kPfFreeze) & 1u)) step(tracks, knobs, dt, (held >> kPfReverse) & 1u ? -1 : 1);
+    effects(tracks, knobs, held, held_s);
+    if (spin_ == 0.0f && knobs.lathe <= 0.0f) {
+        cer_ink_show(field_, pixels, N * N);
+    } else {   // turned with the disc: a groove every other pixel out, and past the disc's edge nothing
+        const float m = clamp(knobs.lathe, 0.0f, 1.0f), c = enaga::dsp::cos(spin_), s = enaga::dsp::sin(spin_);
+        const uint32_t groove = uint32_t(m * 0.05f * 65535.0f), edge = uint32_t((1.0f - m) * 65536.0f);
+        for (int y = 0; y < N; y++) cer_ink_turn(field_, pixels + y * N, y, radius_, c, s, groove, edge);
     }
-    effects(tracks, knobs, held, held_s, pixels);
     frames_++;
 }
 
-// GLITCH's language on the picture: a hit tears a band sideways now and then (TEAR: how often and how far), a new
-// segment always; and the PERFORM effects held.
-void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s, uint8_t *px) {
+// GLITCH's language, and the PERFORM effects held, worked into the ink itself: what they do stays when they are let
+// go, and the currents carry it on. A hit tears a band sideways now and then (TEAR: how often and how far), a new
+// segment always.
+void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s) {
+    uint16_t *f = field_;
     for (int t = 0; t < 8; t++) {
         const bool tear = tracks[t].cross || (tracks[t].hit && random() < knobs.tear * 0.5f);
-        if (!tear || slip_count_ >= kSlips) continue;
-        Slip &s = slips_[slip_count_++];
-        s.y = int(random() * 120.0f);
-        s.h = 2 + int(random() * 10.0f);
-        s.dx = int((random() - 0.5f) * 2.0f * (4.0f + knobs.tear * 25.0f));
-        s.life = 2 + int(random() * 4.0f);
+        if (!tear) continue;
+        const int y0 = int(random() * 120.0f), h = 2 + int(random() * 10.0f);
+        const int dx = int((random() - 0.5f) * 2.0f * (4.0f + knobs.tear * 25.0f));
+        uint16_t row[N];
+        for (int y = y0; y < y0 + h && y < N; y++) {
+            for (int x = 0; x < N; x++) row[x] = f[y * N + wrap(x - dx)];
+            for (int x = 0; x < N; x++) f[y * N + x] = row[x];
+        }
     }
     if ((held >> kPfSkip) & 1u) {   // a band, caught as the pad went down, over and over below itself
         if (strip_y_ < 0) {
             strip_y_ = 20 + int(random() * 80.0f);
             strip_h_ = 6 + int(random() * 10.0f);
-            for (int i = 0; i < strip_h_ * N; i++) strip_[i] = px[strip_y_ * N + i];
+            for (int i = 0; i < strip_h_ * N; i++) strip_[i] = f[strip_y_ * N + i];
         }
         for (int r = 0; r < 4; r++) {
             const int y = strip_y_ + r * strip_h_;
-            if (y + strip_h_ <= N) for (int i = 0; i < strip_h_ * N; i++) px[y * N + i] = strip_[i];
+            if (y + strip_h_ <= N) for (int i = 0; i < strip_h_ * N; i++) f[y * N + i] = strip_[i];
         }
     } else {
         strip_y_ = -1;
     }
-    if ((held >> kPfPhase) & 1u) {   // the right half falling behind the left, further the longer it is held
+    if ((held >> kPfPhase) & 1u) {   // the right half smeared after the left, further the longer it is held
         const int lag = 1 + int(held_s[kPfPhase] * 8.0f) % 24;
         for (int y = 0; y < N; y++) {
-            uint8_t *row = px + y * N;
-            for (int x = N - 1; x >= 64; x--) row[x] = uint8_t((row[x - lag] * 9 + row[x]) / 10);
+            uint16_t *row = f + y * N;
+            for (int x = N - 1; x >= 64; x--) row[x] = uint16_t((uint32_t(row[x - lag]) + row[x]) >> 1);
         }
     }
-    for (int j = 0; j < slip_count_;) {
-        Slip &s = slips_[j];
-        uint8_t row[N];
-        for (int y = s.y; y < s.y + s.h && y < N; y++) {
-            for (int x = 0; x < N; x++) row[x] = px[y * N + wrap(x - s.dx)];
-            for (int x = 0; x < N; x++) px[y * N + x] = row[x];
-        }
-        if (--s.life <= 0) { s = slips_[--slip_count_]; continue; }
-        j++;
-    }
-    if ((held >> kPfSeek) & 1u) {   // the picture jumping about
-        if (frames_ % 6 == 0) {
-            seek_x_ = int((random() - 0.5f) * 60.0f);
-            seek_y_ = int((random() - 0.5f) * 60.0f);
-        }
-        static uint8_t copy[N * N];
-        for (int i = 0; i < N * N; i++) copy[i] = px[i];
+    if ((held >> kPfSeek) & 1u && frames_ % 6 == 0) {   // the ink jumping about, a jump at a time
+        const int sx = int((random() - 0.5f) * 60.0f), sy = int((random() - 0.5f) * 60.0f);
+        for (int i = 0; i < N * N; i++) back_[i] = f[i];   // back_ is written whole by the next step
         for (int y = 0; y < N; y++)
-            for (int x = 0; x < N; x++) px[y * N + x] = copy[wrap(y + seek_y_) * N + wrap(x + seek_x_)];
+            for (int x = 0; x < N; x++) f[y * N + x] = back_[wrap(y + sy) * N + wrap(x + sx)];
     }
     if ((held >> kPfDropout) & 1u) {   // bands gone black, new ones every tenth of a second
         if (frames_ % 3 == 0) {
@@ -228,16 +287,16 @@ void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, con
         }
         for (int k = 0; k < band_count_; k++)
             for (int a = bands_[k][0]; a < bands_[k][0] + bands_[k][1] && a < N; a++)
-                for (int b = 0; b < N; b++) px[bands_[k][2] ? b * N + a : a * N + b] = 0;
+                for (int b = 0; b < N; b++) f[bands_[k][2] ? b * N + a : a * N + b] = 0;
     }
-    if ((held >> kPfAge) & 1u) {   // fewer greys and more pixels worn away, the longer it is held
+    if ((held >> kPfAge) & 1u) {   // fewer greys and more of the ink worn away, the longer it is held
         const float age = held_s[kPfAge];
-        const int levels = age > 4.66f ? 2 : 16 - int(age * 3.0f);
-        const float wear = age * 0.12f > 0.7f ? 0.7f : age * 0.12f;
+        const uint32_t levels = age > 4.66f ? 2u : uint32_t(16 - int(age * 3.0f)), scale = 65535u / levels;
+        const float wear = (age * 0.12f > 0.7f ? 0.7f : age * 0.12f) * 0.125f;   // a frame's: it adds up
         for (int i = 0; i < N * N; i++) {
-            int g = px[i] * levels / 16 * 16 / levels;
-            if (random() < wear) g /= 5;
-            px[i] = uint8_t(g > 15 ? 15 : g);
+            uint32_t v = (uint32_t(f[i]) * levels >> 16) * scale;
+            if (random() < wear) v /= 5;
+            f[i] = uint16_t(v);
         }
     }
 }
