@@ -200,6 +200,9 @@ private:
 
     static constexpr int kCrushSize = 8192;
     int16_t *crush_tables_ = nullptr;         // 15 tables of kCrushSize + 1 (16 KiB each), x 1/32767
+    // Each track parameter's bounds for cer_settings (init): min, max, max - min, and whether it can be modulated.
+    float param_lo_[kTrackParamCount] = {}, param_hi_[kTrackParamCount] = {}, param_range_[kTrackParamCount] = {};
+    int8_t param_can_[kTrackParamCount] = {};
     Track tracks_[kTracks];
     float rms_[kTracks] = {};
     float gate_ = 0;                         // transport fade, 0-1

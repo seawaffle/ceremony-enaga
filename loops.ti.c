@@ -579,3 +579,41 @@ void cer_ink_show(const uint16_t *restrict field, uint8_t *restrict shown, uint8
         pixels[i] = g;
     }
 }
+
+float cer_peak2(const float *restrict l, const float *restrict r, int n) {
+    float most = 0.0f;
+    for (int i = 0; i < n; i++) {
+        const float a = l[i] < 0 ? -l[i] : l[i], b = r[i] < 0 ? -r[i] : r[i];
+        most = a > most ? a : most;
+        most = b > most ? b : most;
+    }
+    return most;
+}
+
+void cer_tone_mix(const float *restrict wet, const float *restrict old, float s0, float inv, float mix,
+                  float *restrict x, int n) {
+    for (int i = 0; i < n; i++) {
+        float g = (s0 - (float)i) * inv;
+        g = g < 0.0f ? 0.0f : g;
+        g = g > 1.0f ? 1.0f : g;
+        const float w = wet[i] + (old[i] - wet[i]) * g;
+        x[i] += (w - x[i]) * mix;
+    }
+}
+
+void cer_settings(const int16_t *restrict values, const int8_t *restrict route, const int8_t *restrict depth,
+                  const int8_t *restrict can, const float *restrict mod, const float *restrict lo,
+                  const float *restrict hi, const float *restrict range, float *restrict v,
+                  int16_t *restrict effective, int n) {
+    for (int p = 0; p < n; p++) {
+        const float x = (float)values[p];
+        const int r = route[p];
+        const int on = (r >= 0) & (r < 4) & (can[p] != 0);
+        float y = x + mod[on ? r : 0] * (float)depth[p] * 0.01f * range[p] * 0.5f;
+        y = y < lo[p] ? lo[p] : y;
+        y = y > hi[p] ? hi[p] : y;
+        const float out = on ? y : x;
+        v[p] = out;
+        effective[p] = (int16_t)(out + (out >= 0.0f ? 0.5f : -0.5f));
+    }
+}

@@ -25,6 +25,13 @@ inline float square_root(float x) { return x > 1e-20f ? exp2(0.5f * log2(x)) : 0
 }  // namespace
 
 void Engine::init() {
+    for (int p = 0; p < kTrackParamCount; p++) {
+        const enaga::ui::Param &d = kTrackParams[p];
+        param_lo_[p] = float(d.min);
+        param_hi_[p] = float(d.max);
+        param_range_[p] = float(d.max - d.min);
+        param_can_[p] = modulatable(p) ? 1 : 0;
+    }
     // ceremony's crusher for bits 1-15, tabulated over -1..1: mu-law compress, quantise to 2^bits, expand.
     crush_tables_ = new int16_t[15 * (kCrushSize + 1)];
     for (int bits = 1; bits <= 15; bits++) {
@@ -113,17 +120,11 @@ void Engine::change_track(int t, const TrackSnapshot &s, PerlinGrid *grid, bool 
 void Engine::settings_for(int t, Settings &s, const float *mod) {
     TrackShared &sh = track[t];
     float v[kTrackParamCount];
-    for (int p = 0; p < kTrackParamCount; p++) {
-        float x = float(sh.values[p]);
-        int r = sh.route[p];
-        if (r >= 0 && r < kMods && modulatable(p)) {
-            const enaga::ui::Param &d = kTrackParams[p];
-            x += mod[r] * float(sh.depth[p]) * 0.01f * float(d.max - d.min) * 0.5f;
-            x = clamp(x, float(d.min), float(d.max));
-        }
-        v[p] = x;
-        sh.effective[p] = int16_t(x + (x >= 0 ? 0.5f : -0.5f));
-    }
+    static_assert(kMods == 4, "cer_settings takes routes 0-3");
+    // Read once a block, and in a kernel compiled apart (no caching across calls): volatile isn't needed in it.
+    cer_settings(const_cast<const int16_t *>(sh.values), const_cast<const int8_t *>(sh.route),
+                 const_cast<const int8_t *>(sh.depth), param_can_, mod, param_lo_, param_hi_, param_range_, v,
+                 const_cast<int16_t *>(sh.effective), kTrackParamCount);
     s.sequence = v[kMode] >= 0.5f;
     s.division = int(v[kDivision]);
     if (s.division >= kDivisionCount) s.division %= kDivisionCount;   // never, from the knob: no divide each block

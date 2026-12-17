@@ -1,7 +1,8 @@
 // The fused and restructured kernels against the loops they replaced, bit for bit (tests run where the device's
 // float arithmetic is plain IEEE single, as it is here: no fused multiply-add on the C674x): the sample players'
 // wrap-free runs against the frame loop with its wrap selects; cer_drive_stereo against cer_clamp, cer_overdrive
-// and cer_tilt on each side; cer_biquad2_stereo against Enaga's enaga_biquad_cascade on each side.
+// and cer_tilt on each side; cer_biquad2_stereo against Enaga's enaga_biquad_cascade on each side; TONE's cer_peak2 and
+// cer_tone_mix, and cer_settings, against the C++ loops in Insert::tone and Engine::settings_for they replaced.
 #include <enaga/testing.hpp>
 
 #include <cstdint>
@@ -114,6 +115,40 @@ float gain_at(float hz) {
             for (int i = 0; i < 64; i++) { in += double(x[i]) * x[i]; out += double(l[i]) * l[i]; }
     }
     return float(std::sqrt(out / in));
+}
+
+// TONE's loops as they were in Insert (block_level; the crossfade, then the mix), and Engine::settings_for's.
+float ref_peak2(const float *l, const float *r, int n) {
+    float most = 0.0f;
+    for (int i = 0; i < n; i++) {
+        const float a = l[i] < 0 ? -l[i] : l[i], b = r[i] < 0 ? -r[i] : r[i];
+        most = a > most ? a : most;
+        most = b > most ? b : most;
+    }
+    return most;
+}
+
+void ref_tone_mix(float *wet, const float *old, int swap, int swap_frames, float mix, float *x, int n) {
+    if (swap > 0)
+        for (int i = 0; i < n; i++) {
+            const float g = enaga_clamp(float(swap - i) * (1.0f / float(swap_frames)), 0.0f, 1.0f);
+            wet[i] += (old[i] - wet[i]) * g;
+        }
+    for (int i = 0; i < n; i++) x[i] += (wet[i] - x[i]) * mix;
+}
+
+void ref_settings(const int16_t *values, const int8_t *route, const int8_t *depth, const bool *can, const float *mod,
+                  const int *lo, const int *hi, float *v, int16_t *effective, int n) {
+    for (int p = 0; p < n; p++) {
+        float x = float(values[p]);
+        int r = route[p];
+        if (r >= 0 && r < 4 && can[p]) {
+            x += mod[r] * float(depth[p]) * 0.01f * float(hi[p] - lo[p]) * 0.5f;
+            x = enaga_clamp(x, float(lo[p]), float(hi[p]));
+        }
+        v[p] = x;
+        effective[p] = int16_t(x + (x >= 0 ? 0.5f : -0.5f));
+    }
 }
 
 bool same(const float *a, const float *b, int n) { return std::memcmp(a, b, sizeof(float) * size_t(n)) == 0; }
@@ -231,6 +266,62 @@ int main() {
         t.near("the design is a real filter: low-pass passes the lows", gain_at(60.0f), 1.0, 0.05);
         t.below("and stops the highs", gain_at(2500.0f), 0.01);
         t.check("stereo filter bit-exact against Enaga's cascade", bad == 0);
+    }
+    {   // TONE: the peak, and the mix with and without a crossfade (at its start, middle and end, and past it).
+        int bad = 0, runs = 0;
+        for (int block = 0; block < 2000; block++) {
+            float l[64], r[64], wet[64], old[64], x[64], wet2[64], x2[64];
+            const float scale = block % 3 == 0 ? 0.001f : block % 3 == 1 ? 1.0f : 3.0f;
+            for (int i = 0; i < 64; i++) {
+                l[i] = rnd() * scale; r[i] = rnd() * scale;
+                wet[i] = wet2[i] = rnd(); old[i] = rnd(); x[i] = x2[i] = rnd();
+            }
+            if (block % 7 == 0) l[block % 64] = -4.0f;   // the peak from a negative sample
+            const float p1 = cer_peak2(l, r, 64), p2 = ref_peak2(l, r, 64);
+            if (std::memcmp(&p1, &p2, sizeof p1) != 0) bad++;
+            const int swaps[6] = {0, 0, 2400, 1200, 30, 1};
+            const int swap = swaps[block % 6];
+            const float mix = block % 5 == 0 ? 0.0f : block % 5 == 1 ? 1.0f : (rnd() + 1.0f) * 0.5f;
+            ref_tone_mix(wet2, old, swap, 2400, mix, x2, 64);
+            if (swap > 0) cer_tone_mix(wet, old, float(swap), 1.0f / 2400.0f, mix, x, 64);
+            else cer_tone_mix(wet, wet, 0.0f, 0.0f, mix, x, 64);
+            if (!same(x, x2, 64)) bad++;
+            runs++;
+        }
+        std::printf("tone: %d blocks, %d differing\n", runs, bad);
+        t.check("TONE's peak and mix bit-exact", bad == 0);
+    }
+    {   // settings_for: random values, routes (unrouted, 0-3, out of range), depths and modulators, some params fixed.
+        constexpr int n = 40;
+        int lo[n], hi[n];
+        float flo[n], fhi[n], range[n];
+        bool can[n];
+        int8_t can8[n];
+        for (int p = 0; p < n; p++) {
+            lo[p] = p % 4 == 0 ? -200 : p % 4 == 1 ? 0 : p % 4 == 2 ? -100 : 1;
+            hi[p] = lo[p] + 1 + (p * 37) % 400;
+            flo[p] = float(lo[p]); fhi[p] = float(hi[p]); range[p] = float(hi[p] - lo[p]);
+            can[p] = p % 9 != 3;
+            can8[p] = can[p] ? 1 : 0;
+        }
+        int bad = 0;
+        for (int run = 0; run < 3000; run++) {
+            int16_t values[n], e1[n], e2[n];
+            int8_t route[n], depth[n];
+            float mod[4], v1[n], v2[n];
+            for (int m = 0; m < 4; m++) mod[m] = rnd() * (run % 4 == 0 ? 1.5f : 1.0f);
+            for (int p = 0; p < n; p++) {
+                values[p] = int16_t(lo[p] + int((rnd() + 1.0f) * 0.5f * float(hi[p] - lo[p])));
+                const int k = int((rnd() + 1.0f) * 4.0f);
+                route[p] = int8_t(k >= 7 ? 9 : k - 2);   // -2..4 and 9: unrouted and out of range too
+                depth[p] = int8_t(int(rnd() * 100.0f));
+            }
+            ref_settings(values, route, depth, can, mod, lo, hi, v2, e2, n);
+            cer_settings(values, route, depth, can8, mod, flo, fhi, range, v1, e1, n);
+            if (!same(v1, v2, n) || std::memcmp(e1, e2, sizeof e1) != 0) bad++;
+        }
+        std::printf("settings: 3000 tracks, %d differing\n", bad);
+        t.check("the settings kernel bit-exact", bad == 0);
     }
     return t.finish();
 }

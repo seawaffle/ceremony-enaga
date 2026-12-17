@@ -102,6 +102,16 @@ void cer_ring_read(const int16_t *ring, uint32_t mask, uint32_t pos, int dir, ui
 void cer_chime(float *l, float *r, int n, const float *a1, const float *a2, const float *gain, float *state, float dry,
                float wet);
 
+// The TONE insert (insert.cpp): the larger magnitude in l and r; and its output, x + (w - x) mix a side, w = wet +
+// (old - wet) g, g = (s0 - i) inv held to 0..1 (the crossfade from the last window; old = wet and s0 = 0 when none).
+float cer_peak2(const float *l, const float *r, int n);
+void cer_tone_mix(const float *wet, const float *old, float s0, float inv, float mix, float *x, int n);
+
+// The engine's settings for a track (Engine::settings_for), n parameters: v = the value, plus (when route is a
+// modulator 0-3 and `can`) mod[route] x depth % of half the range, held to lo..hi; effective = v rounded.
+void cer_settings(const int16_t *values, const int8_t *route, const int8_t *depth, const int8_t *can, const float *mod,
+                  const float *lo, const float *hi, const float *range, float *v, int16_t *effective, int n);
+
 // The HALO insert (insert.cpp): what goes into its diffusers, v = x in + t fb, a side each; and its output, x + (w - x)
 // mix, w softly limited (a cubic from 1 up to 1.5, where it holds: a long blur on a loud drone can't run away).
 void cer_halo_in(const float *x_l, const float *x_r, const float *t_l, const float *t_r, float in, float fb, float *v_l,

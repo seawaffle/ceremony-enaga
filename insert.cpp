@@ -47,15 +47,7 @@ float pentatonic(float x, int steps, float low) {
     return low * exp2(float(k / 5) + kScale[k % 5] * (1.0f / 12.0f));
 }
 
-float block_level(const float *l, const float *r, int n) {
-    float most = 0.0f;
-    for (int i = 0; i < n; i++) {
-        const float a = l[i] < 0 ? -l[i] : l[i], b = r[i] < 0 ? -r[i] : r[i];
-        most = a > most ? a : most;
-        most = b > most ? b : most;
-    }
-    return most;
-}
+float block_level(const float *l, const float *r, int n) { return cer_peak2(l, r, n); }
 
 }  // namespace
 
@@ -213,13 +205,10 @@ void Insert::tone(float a, float b, float mix, float *l, float *r, int n) {
         if (swap_ > 0) {
             if (first_) for (int i = 0; i < n; i++) old[i] = 0.0f;
             else old_heads_[side].loop(other, kMask, side, old, n, old_end_, loop);
-            for (int i = 0; i < n; i++) {
-                const float g = clamp(float(swap_ - i) * (1.0f / float(kSwap)), 0.0f, 1.0f);
-                wet[i] += (old[i] - wet[i]) * g;
-            }
+            cer_tone_mix(wet, old, float(swap_), 1.0f / float(kSwap), mix, sides[side], n);
+        } else {
+            cer_tone_mix(wet, wet, 0.0f, 0.0f, mix, sides[side], n);
         }
-        float *x = sides[side];
-        for (int i = 0; i < n; i++) x[i] += (wet[i] - x[i]) * mix;
     }
     swap_ = swap_ > n ? swap_ - n : 0;
 }
