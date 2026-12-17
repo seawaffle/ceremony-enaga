@@ -93,8 +93,11 @@ void Modulators::regenerate(Mod &m, int seed) {
     m.glide = m.glide_len = 0;
 }
 
-void Modulators::trigger() {
-    for (Mod &m : mods_) m.fired = true;
+void Modulators::trigger(int from, int self, const volatile int16_t (*p)[kModParamCount]) {
+    for (int i = 0; i < kMods; i++) {
+        const int f = p[i][kModFrom];
+        if ((f ? f - 1 : self) == from) mods_[i].fired = true;
+    }
 }
 
 void Modulators::turing_advance(Mod &m, const volatile int16_t *p, float rate_hz) {

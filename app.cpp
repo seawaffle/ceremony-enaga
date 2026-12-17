@@ -623,9 +623,11 @@ private:
         if (type == kWave) {
             add(kModShape); add(kModSync); add(sync == kSyncTempo ? kModDiv : kModRate);
             add(kModFold); add(kModWarp); add(kModRange);
+            if (sync == kSyncTrigger) add(kModFrom);
         } else if (type == kTuring) {
             add(kModSync); add(sync == kSyncTempo ? kModDiv : kModRate); add(kModProb);
             add(kModSmooth); add(kModLength); add(kModScale); add(kModRange);
+            if (sync == kSyncTrigger) add(kModFrom);
         } else {
             add(kModSource);
         }
@@ -785,6 +787,7 @@ private:
         roll_all_tracks_ = (1u << kTracks) - 1;
         Snapshot &next = project_->current;  // (no room for one on the stack)
         next = before_roll_;
+        uint32_t sequences = 0;   // every track's MODE first, so a modulator can be rolled to follow another's triggers
         for (int t = 0; t < kTracks; t++) {
             TrackSnapshot &s = next.tracks[t];
             const Roll r = roll();
@@ -792,8 +795,9 @@ private:
             s.values[kDivision] = r.division;
             s.segment_start = r.start;
             s.segment_end = r.end;
-            roll_track(s, t, random_, roll_grid_);
+            if (r.mode && !s.mute) sequences |= 1u << t;   // a muted one fires nothing
         }
+        for (int t = 0; t < kTracks; t++) roll_track(next.tracks[t], t, random_, roll_grid_, sequences);
         apply_snapshot(next);
         refresh_page();
         notice_.show("ALL ROLLED  CLR: UNDO");
@@ -2432,8 +2436,11 @@ private:
         if (type != kEnvFollow) {
             what.add("  ");
             if (sync == kSyncTempo) what.add(kModParams[kModDiv].labels[mp[kModDiv]]);
+            else if (sync == kSyncTrigger && mp[kModFrom]) what.add("ON T").number(mp[kModFrom]);   // another track's
             else if (sync == kSyncTrigger) what.add("ON TRIG");
             else what.add("FREE");
+        } else {
+            what.add("  T").number((mp[kModSource] & 7) + 1);
         }
         gfx::tiny(canvas, 0, top + 35, what, 9);
         // Which knob set is up: the modulator's setup or its depths, SELECT paging through them.

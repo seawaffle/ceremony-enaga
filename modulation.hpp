@@ -13,7 +13,9 @@ public:
     // p: the four modulators' parameter values. rms: each track's output level last block (for EnvFollow).
     // out: each modulator's output, -1 to 1 (0-1 when unipolar).
     void step(const volatile int16_t (*p)[kModParamCount], uint32_t frames, float bpm, const float *rms, float *out);
-    void trigger();           // a sequence trigger fired: TRIG-synced modulators restart or step
+    // Track `from` fired a sequence trigger: those of these (track `self`'s, parameters p) whose FROM is that track
+    // restart or step at their next step, if TRIG-synced.
+    void trigger(int from, int self, const volatile int16_t (*p)[kModParamCount]);
     void reset(uint32_t seed);
     void restart();           // play, from the top: waves at their start, Turing loops (as they now are) at step 1
 

@@ -297,7 +297,7 @@ void Engine::fire(int t, Track &tr, const Settings &s) {
     tr.twin_index = tr.index;
     tr.twin_idle = false;
     tr.twin_fade = tr.fade;
-    tr.mods.trigger();
+    for (int k = 0; k < kTracks; k++) tracks_[k].mods.trigger(t, k, track[k].mods);   // its own, and any following it
     track[t].triggers = track[t].triggers + 1;
 }
 

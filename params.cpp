@@ -80,6 +80,10 @@ void fmt_creep(int v, char *out, int size, void *) {   // how long the segment's
     line.copy_to(out, size);
 }
 void fmt_track(int v, char *out, int size, void *) { Line("TRK ").number(v + 1).copy_to(out, size); }
+void fmt_from(int v, char *out, int size, void *) {
+    if (v) fmt_track(v - 1, out, size, nullptr);
+    else Line("OWN").copy_to(out, size);
+}
 
 const char *const kModes[] = {"DRONE", "SEQ"};
 const char *const kDivisions[] = {"1/1", "1/2", "1/4", "1/4D", "1/8", "1/8D", "1/8T", "1/16", "1/16T"};
@@ -259,6 +263,7 @@ const Param kModParams[kModParamCount] = {
     {.name = "SCALE", .min = 0, .max = 5, .initial = 0, .labels = kScales},
     {.name = "SOURCE", .min = 0, .max = 7, .initial = 0, .format = fmt_track},
     {.name = "SEED", .min = 0, .max = 32767, .initial = 0xACE},
+    {.name = "FROM", .min = 0, .max = 8, .initial = 0, .format = fmt_from},   // 8: kTracks
 };
 const float kModDivQuarters[8] = {0.125f, 0.25f, 0.5f, 1, 2, 4, 8, 16};
 

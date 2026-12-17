@@ -30,6 +30,8 @@ int main() {
     int flat = 0, places = 0;
     int creeping = 0, creep_fastest = 0;
     int rolls = 0, plain = 0, open = 0, inserts = 0, moved[3] = {}, worst_low = 99, worst_high = 0, loaded = 0;
+    int links = 0, could_link = 0;
+    bool linked_right = true;
     for (int i = 0; i < 4000; i++) {
         static Snapshot base;
         base.defaults();
@@ -43,7 +45,7 @@ int main() {
         s.segment_end = 2000;
         s.mute = 1;
         const int track = i % kTracks;
-        roll_track(s, track, random, grid);
+        roll_track(s, track, random, grid, 0xFFu);
         kept = kept && s.values[kMode] == (i & 1) && s.values[kDivision] == 7 && s.values[kLevel] == 33 &&
                s.segment_start == 100 && s.segment_end == 2000 && s.mute == 1 && s.solo == 0;
         for (int p = 0; p < kTrackParamCount; p++)
@@ -91,6 +93,15 @@ int main() {
         inserts += s.values[kInsert] != kInsertOff;
         creeping += s.values[kCreep] != 0;
         creep_fastest = std::max(creep_fastest, std::abs(int(s.values[kCreep])));
+        for (int m = 0; m < kMods; m++) {   // every other track in sequence here: a moving modulator may follow one
+            const int16_t *mod = s.mods[m];
+            const bool slide = s.route[kPerlinX] == m || s.route[kPerlinY] == m;
+            could_link += m < routes && mod[kModType] != kEnvFollow && !slide;
+            if (mod[kModSync] != kSyncTrigger) { linked_right = linked_right && mod[kModFrom] == 0; continue; }
+            links++;
+            linked_right = linked_right && m < routes && !slide && mod[kModFrom] >= 1 && mod[kModFrom] - 1 != track &&
+                           mod[kModRate] >= 125 && mod[kModRate] <= 160;
+        }
     }
     std::printf("of %d: uncoloured %d, all three crushers %d, filter open %d, insert %d, moved %d / %d / %d, hits %d-%d\n",
                 rolls, plain, loaded, open, inserts, moved[0], moved[1], moved[2], worst_low, worst_high);
@@ -103,6 +114,18 @@ int main() {
     t.check("a window a modulator slides has an early hit wherever it goes", sliding);
     std::printf("CREEP on in %d, at most %d\n", creeping, creep_fastest);
     t.check("CREEP mostly off, else slow", creeping > rolls / 5 && creeping < rolls * 4 / 10 && creep_fastest <= 45);
+    std::printf("following another track's triggers: %d of %d modulators that could\n", links, could_link);
+    t.check("now and then a moving modulator follows another track in sequence, never its own",
+            linked_right && links > could_link / 7 && links < could_link / 3);
+    bool alone = true;   // no other track in sequence: none follows
+    for (int i = 0; i < 500; i++) {
+        static Snapshot base;
+        base.defaults();
+        TrackSnapshot s = base.tracks[0];
+        roll_track(s, 3, random, grid, 1u << 3);
+        for (const auto &m : s.mods) alone = alone && m[kModSync] != kSyncTrigger && m[kModFrom] == 0;
+    }
+    t.check("with no other track in sequence, nothing follows", alone);
     t.check("mostly plain, a few oddities", plain > rolls / 4 && loaded < rolls / 20 && open > rolls * 4 / 10 &&
                                             inserts > rolls * 4 / 10 && inserts < rolls * 6 / 10);
 
@@ -133,7 +156,7 @@ int main() {
         s.values[kDivision] = 7;             // 1/16: the pattern in two seconds
         s.segment_start = random.next() % 90000;
         s.segment_end = s.segment_start + 375 + random.next() % 5000;
-        roll_track(s, 0, random, grid);
+        roll_track(s, 0, random, grid, 0);
         playing.generate(track_noise_seed(0), float(s.values[kScale]) * 0.01f);
         engine.load_track(0, s);
         engine.track[0].segment_start = s.segment_start;

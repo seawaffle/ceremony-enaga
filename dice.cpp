@@ -52,7 +52,12 @@ constexpr Odds kModOdds[] = {
     {kModScale, 60, 0, 0}, {kModScale, 40, 1, 5},
     {kModSource, 1, 0, kTracks - 1},
     {kModSeed, 1, 1, 32767},
+    {kModFrom, 1, 0, 0},
 };
+// Now and then a modulator that moves something is plucked by another track's triggers instead: TRIG-synced, FROM a
+// track in sequence, a wave over in about 0.2-0.8 s (RATE 125-160) so each hit is heard.
+constexpr int kLinkOdds = 20;                          // in percent, of the modulators that move something
+constexpr int kLinkRateLow = 125, kLinkRateHigh = 160;
 
 // How many parameters of a track are moved, in percent of the tracks: none, one, two.
 constexpr int kMovedOdds[] = {35, 40, 25};
@@ -129,7 +134,7 @@ void keep_hits(TrackSnapshot &s, const PerlinGrid &grid) {
 
 }  // namespace
 
-void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid &scratch) {
+void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid &scratch, uint32_t sequences) {
     static constexpr int kRolled[] = {kSpeed, kScale, kDecimate, kBits, kDrive, kTone, kDelaySend, kReverbSend,
                                       kInsert, kInsertA, kInsertB, kInsertMix, kCreep};
     for (int p : kRolled) s.values[p] = int16_t(roll(random, kTrackOdds, p));
@@ -173,6 +178,20 @@ void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid 
             mod[kModFold] = 0;
         }
         s.depth[o.param] = int8_t(random.next() & 0x10000 ? -depth : depth);
+    }
+    const uint32_t others = sequences & ~(1u << t);
+    for (int m = 0; m < moved && others; m++) {
+        int16_t *mod = s.mods[m];
+        if (mod[kModType] == kEnvFollow || s.route[kPerlinX] == m || s.route[kPerlinY] == m) continue;   // slides stay slow
+        if (between(random, 1, 100) > kLinkOdds) continue;
+        int n = 0;
+        for (int k = 0; k < kTracks; k++) n += (others >> k) & 1;
+        int which = between(random, 0, n - 1), k = 0;
+        for (; k < kTracks; k++)
+            if ((others >> k) & 1 && which-- == 0) break;
+        mod[kModSync] = kSyncTrigger;
+        mod[kModFrom] = int16_t(k + 1);
+        mod[kModRate] = int16_t(between(random, kLinkRateLow, kLinkRateHigh));
     }
     keep_hits(s, scratch);
 }

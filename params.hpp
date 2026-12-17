@@ -38,6 +38,7 @@ constexpr int kMods = 4;
 enum ModParam {
     kModType, kModShape, kModSync, kModRate, kModDiv, kModFold, kModWarp, kModRange,
     kModProb, kModSmooth, kModLength, kModScale, kModSource, kModSeed,
+    kModFrom,                      // whose triggers a TRIG-synced one follows: 0 its own track's, 1-8 that track's
     kModParamCount
 };
 enum ModType { kWave, kTuring, kEnvFollow };

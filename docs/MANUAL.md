@@ -88,7 +88,8 @@ division.
 | CLR | Puts back what the last F1 + CLR changed (one step back; after storing a scene, it undoes that instead) |
 
 On **OVERVIEW**, F1 + CLR gives you eight new tracks. Its dice are loaded: each track starts plain and picks up an oddity
-or two, so they don't all come out filtered, crushed and drenched. Levels, mutes and solos stay as they are, and so does
+or two, so they don't all come out filtered, crushed and drenched. Now and then a modulator comes up plucked by another
+track's hits (TRIG, FROM a sequence that isn't muted): about one in five of those that move something. Levels, mutes and solos stay as they are, and so does
 everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings the old tracks back, segments too, until
 you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
 
@@ -219,12 +220,14 @@ modulator's setup to its depths.
 
 | TYPE | Is | Its knobs |
 |---|---|---|
-| WAVE | An LFO | SHAPE (sine, triangle, saw, square, EXP, a decay, and DRIFT, a smooth random), SYNC, RATE or DIV, FOLD (folds the wave back on itself), WARP (leans it early or late), RANGE |
-| TURING | A looping random sequence | SYNC, RATE or DIV, PROB (the chance that each step is replaced: 0 % repeats exactly, 100 % never repeats), SMOOTH, LENGTH (2-16 steps), SCALE (snaps the steps to a scale), RANGE |
+| WAVE | An LFO | SHAPE (sine, triangle, saw, square, EXP, a decay, and DRIFT, a smooth random), SYNC, RATE or DIV, FOLD (folds the wave back on itself), WARP (leans it early or late), RANGE; FROM on TRIG |
+| TURING | A looping random sequence | SYNC, RATE or DIV, PROB (the chance that each step is replaced: 0 % repeats exactly, 100 % never repeats), SMOOTH, LENGTH (2-16 steps), SCALE (snaps the steps to a scale), RANGE; FROM on TRIG |
 | ENV | The loudness of a track | SOURCE (which track) |
 
-- **SYNC**: FREE runs at RATE, in Hz. TEMPO follows the BPM, at DIV. TRIG waits for the track's triggers: a WAVE plays
-  once for each, a TURING steps once.
+- **SYNC**: FREE runs at RATE, in Hz. TEMPO follows the BPM, at DIV. TRIG waits for triggers: a WAVE plays once for
+  each, a TURING steps once. **FROM**, on the last setup knobs, says whose: OWN, the track's own, or another track's
+  (TRK 1-8), so one track's hits can pluck another's settings, a drone's too. The line under the picture shows ON TRIG
+  or ON T3, and an ENV its SOURCE.
 - **RANGE**: BI swings either side of the knob's setting; UNI only to one side.
 
 **Depths**, from -100 to +100 %: one for each parameter that can be modulated. That is everything on the track except
