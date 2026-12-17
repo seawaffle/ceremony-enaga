@@ -264,7 +264,8 @@ insert.hpp: CHIME (four modes of a free bar, struck by the mid's change; after t
 chain), TWIN in Engine::play_twin. Cost of eight on the stress project (20.2 %): CHIME +5.8, TWIN +4.4, DUST +6.9,
 TONE +7.2 (p99 29.6 %). BENCH's STRES has none of them. tests/test_insert.cpp.
 HALO and VOWEL (user chose them 2026-12-16; WARP and EDGE dropped as too close to SPEED modulation, WOBBLE and DUST;
-the user's idea instead, for later: a control for softer seams, hard cuts to crossfades, not an insert). HALO: four
+a control for softer seams, hard cuts to crossfades, was considered and dropped by the user the same day: the hard
+cuts are part of the idea). HALO: four
 allpass diffusers and a line in one loop a side (the sides' lengths differ), lowpassed (SOFT), feedback for BLUR's
 -60 dB time; its lines live in TONE's rings (one type at a time), and after a reset it zeroes what it is about to read
 that it hasn't written since (a reset of eight at once can't clear 500 KB in one block). The diffusers hold the lows back
