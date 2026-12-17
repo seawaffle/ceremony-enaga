@@ -235,10 +235,9 @@ void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
         }
         halo_fill_ += uint32_t(n);
     }
-    for (int side = 0; side < 2; side++) {
-        const float *line = mem + side * kHaloSide + (kHaloSide - kHaloSizes[4]);
-        for (int i = 0; i < n; i++) tail[side][i] = line[(at + uint32_t(i) - kHaloBack[side][4]) & (kHaloSizes[4] - 1)];
-    }
+    for (int side = 0; side < 2; side++)
+        cer_line_read(mem + side * kHaloSide + (kHaloSide - kHaloSizes[4]), kHaloSizes[4] - 1, at, kHaloBack[side][4],
+                      tail[side], n);
     cer_echo_tone(tail[0], tail[1], n, coeff, halo_lp_);
     cer_halo_in(l, r, tail[0], tail[1], in, fb, v[0], v[1], n);
     for (int side = 0; side < 2; side++) {
@@ -247,7 +246,7 @@ void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
             cer_space_allpass(lines, kHaloSizes[k] - 1, at, kHaloBack[side][k], kHaloDiffuse, v[side], n);
             lines += kHaloSizes[k];
         }
-        for (int i = 0; i < n; i++) lines[(at + uint32_t(i)) & (kHaloSizes[4] - 1)] = v[side][i];
+        cer_line_write(lines, kHaloSizes[4] - 1, at, v[side], n);
     }
     cer_halo_out(v[0], v[1], l, r, mix, n);
     halo_at_ = at + uint32_t(n);

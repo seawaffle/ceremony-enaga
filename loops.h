@@ -116,6 +116,9 @@ void cer_settings(const int16_t *values, const int8_t *route, const int8_t *dept
 // mix, w softly limited (a cubic from 1 up to 1.5, where it holds: a long blur on a loud drone can't run away).
 void cer_halo_in(const float *x_l, const float *x_r, const float *t_l, const float *t_r, float in, float fb, float *v_l,
                  float *v_r, int n);
+// A float line of mask + 1 (a power of two): reads n frames from `back` behind `at` into out; writes n from `at`.
+void cer_line_read(const float *line, uint32_t mask, uint32_t at, uint32_t back, float *out, int n);
+void cer_line_write(float *line, uint32_t mask, uint32_t at, const float *in, int n);
 void cer_halo_out(const float *w_l, const float *w_r, float *l, float *r, float mix, int n);
 
 // The VOWEL insert (insert.cpp): three band-passes in parallel on both sides, k = b0 a1 a2 each (b1 0, b2 -b0); state:

@@ -617,3 +617,11 @@ void cer_settings(const int16_t *restrict values, const int8_t *restrict route, 
         effective[p] = (int16_t)(out + (out >= 0.0f ? 0.5f : -0.5f));
     }
 }
+
+void cer_line_read(const float *restrict line, uint32_t mask, uint32_t at, uint32_t back, float *restrict out, int n) {
+    for (int i = 0; i < n; i++) out[i] = line[(at + (uint32_t)i - back) & mask];
+}
+
+void cer_line_write(float *restrict line, uint32_t mask, uint32_t at, const float *restrict in, int n) {
+    for (int i = 0; i < n; i++) line[(at + (uint32_t)i) & mask] = in[i];
+}
