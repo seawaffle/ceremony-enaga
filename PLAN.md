@@ -389,6 +389,15 @@ tracks, takes), app_roll.cpp (rolls and their undo), app_scenes.cpp (scenes, DRI
 before and after; the 21 emulator screens match pixel for pixel but for five caught a moment apart (playheads, a
 modulator's phase). The image grew 4 KB (inlining across files no longer happens).
 
+Everything at once (2026-12-18, the review's combined-load test; tools/load.py, emulator): STRESS.CMY (BENCH MAX: HALO
+x 8, modulators), then + USB Multitrack 8 stems, + a take, + the visualizer at LATHE 100, + all seven PERFORM effects
+held (checked on screen), then 12 s of all of it. Audio mean / p99 / peak: 27.8 / 28.6 / 28.8 % -> USB 31.6 / 32.6 /
+32.8 -> take 32.2 / 33.2 / 33.4, and the visualizer and PERFORM add nothing measurable (the visualizer is main context).
+0 overruns; USB 287,329 packets, 0 empty; the take SAVED TAKE001.WAV, nothing lost. The unit's BENCH.TXT (older code,
+no MAX case) ran 1.7-1.8 x the emulator's mean and 2.4 x its peak (STRES 46.4 % peak against 19.5), above the 1.33 the
+scripts assume: everything at once might reach roughly 60 % mean and 80 % peak on a unit. Next: BENCH on the unit with
+the current build (MAX included) for this app's real ratio, and the same stack played on the unit.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
