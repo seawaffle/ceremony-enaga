@@ -109,7 +109,7 @@ const char *const kRanges[] = {"BI", "UNI"};
 const char *const kScales[] = {"OFF", "CHROM", "MAJOR", "MINOR", "PMAJ", "PMIN"};
 const char *const kSegModes[] = {"REL", "ABS"};
 const char *const kOffOn[] = {"OFF", "ON"};
-const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TONE", "HALO", "VOWEL"};
+const char *const kInserts[kInsertTypes] = {"OFF", "CHIME", "TWIN", "DUST", "TONE", "HALO", "VOWEL", "BOUNCE"};
 
 }  // namespace
 
@@ -222,6 +222,9 @@ void fmt_tone_hold(int v, char *out, int size, void *) {
 void fmt_twin_drift(int v, char *out, int size, void *) { Line().fixed(int(twin_drift(float(v) * 0.01f) * 1000.0f + 0.5f), 1).add('%').copy_to(out, size); }
 void fmt_dust_rate(int v, char *out, int size, void *) { Line().number(int(dust_rate(float(v) * 0.01f) + 0.5f)).add("/S").copy_to(out, size); }
 void fmt_halo_blur(int v, char *out, int size, void *) { fmt_seconds(halo_blur_s(float(v) * 0.01f), out, size); }
+void fmt_bounce_gap(int v, char *out, int size, void *) {   // "30MS"-"600MS"
+    Line().number(int(bounce_gap_s(float(v) * 0.01f) * 1000.0f + 0.5f)).add("MS").copy_to(out, size);
+}
 void fmt_vowel(int v, char *out, int size, void *) {   // the nearest vowel; "OA" on the way from one to the next
     static const char kLetters[] = "UOAEI";
     const int k = v * 4 / 100, part = v * 4 % 100;
@@ -241,6 +244,7 @@ enaga::ui::Param insert_param(int type, int p) {
         {.name = "PITCH", .min = 0, .max = 100, .initial = 50, .format = fmt_tone_note},
         {.name = "BLUR", .min = 0, .max = 100, .initial = 50, .format = fmt_halo_blur},
         {.name = "VOWEL", .min = 0, .max = 100, .initial = 50, .format = fmt_vowel},
+        {.name = "GAP", .min = 0, .max = 100, .initial = 50, .format = fmt_bounce_gap},
     };
     static const Param kB[kInsertTypes] = {
         {.name = "", .min = 0, .max = 0, .initial = 0},
@@ -250,6 +254,7 @@ enaga::ui::Param insert_param(int type, int p) {
         {.name = "HOLD", .min = 0, .max = 100, .initial = 50, .format = fmt_tone_hold},
         {.name = "SOFT", .min = 0, .max = 100, .initial = 50, .unit = "%"},
         {.name = "SIZE", .min = 0, .max = 100, .initial = 50, .unit = "%"},
+        {.name = "GRAVITY", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     };
     const int t = type < 0 || type >= kInsertTypes ? 0 : type;
     return p == kInsertA ? kA[t] : kB[t];

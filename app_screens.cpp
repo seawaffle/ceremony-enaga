@@ -868,6 +868,24 @@ void Ceremony::draw_insert(enaga::Canvas &canvas, const TrackShared &sh) {
         }
         break;
     }
+    case kInsertBounce: {   // the train: each bounce a stem, closer and lower than the last, as loud as the track
+        const float ratio = bounce_ratio(b), span = 120.0f;
+        float gap = bounce_gap_s(a), t = 0.0f, total = 0.0f, loud_now = kBounceLoss;
+        for (float g = gap; g * 48000.0f >= 48.0f && total < 4.0f; g *= ratio) total += g;   // (its length, to fit)
+        const float px = span * enaga::dsp::reciprocal(total > 0.05f ? total : 0.05f);
+        const int foot = y0 + h - 2, tall = h - 6;
+        gfx::dots(canvas, 0, foot + 1, 128, 4, 3);
+        gfx::vline(canvas, 4, foot - tall, tall + 1, 15);   // the start
+        for (int k = 0; k < 40 && loud_now >= 0.03f && gap * 48000.0f >= 48.0f; k++) {
+            t += gap;
+            const int x = 4 + int(t * px), up = int(float(tall) * loud_now * (0.4f + 0.6f * loud));
+            if (x > 127) break;
+            if (up > 0) gfx::vline(canvas, x, foot - up, up + 1, lit);
+            gap *= ratio;
+            loud_now *= kBounceLoss;
+        }
+        break;
+    }
     default:
         gfx::dither(canvas, 0, y0, 128, h, 0.08f, 3);
         gfx::tiny(canvas, (128 - gfx::tiny_width("KNOB A: CHOOSE AN INSERT")) / 2, mid - 2, "KNOB A: CHOOSE AN INSERT", 8);

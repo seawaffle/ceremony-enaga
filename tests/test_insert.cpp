@@ -1,7 +1,8 @@
 // The COLOUR screen's inserts (insert.cpp, and TWIN in engine.cpp): CHIME rings at its note for its time, however long
 // and loud the track; DUST ticks as often as it says and falls quiet with the track; TONE drones at its pitch through
 // silences and catches new windows without a click; TWIN is the segment again, a little faster. HALO smears a cut for
-// its BLUR and starts from silence; VOWEL sings at its formants.
+// its BLUR and starts from silence; VOWEL sings at its formants. BOUNCE brings a hit back closer and quieter each
+// time, ends, and lets a hit in the middle of its train pass dry.
 #include <enaga/testing.hpp>
 
 #include <cmath>
@@ -254,5 +255,53 @@ int main() {
     render(375, l, r);
     std::printf("TWIN on a sequence: right %.4f in the hit; after it left %.4f, right %.4f\n", double(peak(r, 1000, 4000)), double(peak(l, 8000, 23000)), double(peak(r, 8000, 23000)));
     t.check("TWIN on a sequence: both hit and both end", peak(r, 1000, 4000) > 0.05f && peak(l, 8000, 23000) < 0.001f && peak(r, 8000, 23000) < 0.001f);
+    {   // BOUNCE: a 10 ms burst struck at frame 0 (and, with `again`, at `again` too)
+        auto bounce = [&](float mix, int again, int blocks) {
+            Insert b;
+            b.init(3);
+            std::vector<float> out;
+            for (int k = 0; k < blocks; k++) {
+                float l[kBlock], r[kBlock];
+                for (int i = 0; i < kBlock; i++) {
+                    const int at = k * kBlock + i, from = at >= again ? at - again : at;
+                    l[i] = r[i] = from < 480 ? 0.5f * float(std::sin(2 * kPi * 1000.0 * from / 48000.0)) : 0.0f;
+                }
+                if (k == 0 || (again > 0 && k * kBlock == again)) b.strike();
+                b.before(kInsertBounce, 0.5f, 0.5f, mix, l, r, kBlock);
+                b.after(kInsertBounce, 0.5f, 0.5f, mix, l, r, kBlock);
+                out.insert(out.end(), l, l + kBlock);
+            }
+            return out;
+        };
+        const double gap = bounce_gap_s(0.5f) * 48000.0, ratio = bounce_ratio(0.5f);
+        const auto y = bounce(1.0f, 0, 800);
+        bool landed = true;
+        double at = 0, g = gap, expect = kBounceLoss;
+        std::printf("BOUNCE, GAP %.0f ms, ratio %.2f:", gap / 48.0, ratio);
+        for (int k = 0; k < 6; k++, g *= ratio, expect *= kBounceLoss) {
+            at += g;
+            const float p = peak(y, size_t(at) - 8, size_t(at) + 480), before = peak(y, size_t(at) - 400, size_t(at) - 80);
+            std::printf(" %.3f", double(p));
+            landed = landed && std::fabs(p - 0.5 * expect) < 0.06 && before < 0.01f;
+        }
+        const double total = gap / (1.0 - ratio);
+        std::printf("; after %.0f ms %.4f\n", total / 48.0, double(peak(y, size_t(total) + 2000, y.size())));
+        t.check("BOUNCE: each bounce where GAP and GRAVITY put it, each quieter, and nothing between", landed);
+        t.check("BOUNCE: the train ends", peak(y, size_t(total) + 2000, y.size()) < 1e-6f);
+        const auto dry = bounce(0.0f, 0, 400);
+        t.check("BOUNCE: MIX 0 leaves the track as it was", peak(dry, 600, dry.size()) < 1e-6f);
+        // A second burst struck 0.2 s in, the train going: it passes, nothing comes back of it. The first train's
+        // bounces are all there is: the same as without it, but for the burst itself.
+        const int again = 150 * kBlock;
+        const auto both = bounce(1.0f, again, 800);
+        float most = 0;
+        for (size_t i = 0; i < y.size(); i++)
+            if (i < size_t(again) || i >= size_t(again) + 480) most = std::fmax(most, std::fabs(both[i] - y[i]));
+        t.check("BOUNCE: a hit while it bounces passes dry", most < 1e-6f);
+        const int late = 700 * kBlock;   // after the train: a new one
+        const auto next = bounce(1.0f, late, 1000);
+        t.check("BOUNCE: a hit after the train starts another",
+                peak(next, size_t(late + gap) - 8, size_t(late + gap) + 480) > 0.3f);
+    }
     return t.finish();
 }

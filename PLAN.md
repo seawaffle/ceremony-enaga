@@ -454,6 +454,11 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    4000 rolls: LPG 5 %, NOTCH 4 %, BODY 12 % of tracks. tests/test_filter.cpp (NOTCH measured on the tone alone:
    the drive, never bypassed, adds harmonics), tests/test_dice.cpp.
 4. BOUNCE insert (GAP, GRAVITY): one train per track at a time, attacks while it bounces pass dry; short trains.
+   BUILT: kInsertBounce appended (after the colour chain, with HALO / VOWEL). Struck by what strikes LPG (a hit, a
+   drone come round); catches up to 250 ms of the start in TONE's memory; bounces GAP (30-600 ms) after it, each gap
+   GRAVITY's ratio (0.9-0.5) of the last, each 0.8 as loud, each as long as the gap after it; ends under 1 ms gaps
+   or below 0.03. Insert::before keeps a strike through a change of type (reset() had dropped the first one). The
+   dice reach it as one of the inserts. tests/test_insert.cpp.
 5. MUTATE on OVERVIEW knob D, with track locks.
 6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX (today: the type alone).
 7. Insert refinements: CHIME strikes vary, DUST in clusters, TONE breathing in its window, VOWEL's formants lagging.

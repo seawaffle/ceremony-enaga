@@ -33,6 +33,13 @@ constexpr float kVowels[5][3] = {{300, 870, 2240}, {570, 840, 2410}, {730, 1090,
                                  {270, 2290, 3010}};
 constexpr float kFormantGain[3] = {1.0f, 0.5f, 0.25f}, kFormantWidth[3] = {80.0f, 100.0f, 120.0f};   // Hz
 constexpr float kVowelMakeup = 3.0f;         // a voice through three narrow bands is quieter than the track
+// BOUNCE: the start caught (250 ms at most, in TONE's memory), how the train ends (gaps under 1 ms, or too quiet),
+// and each bounce's fade in and out (a quarter of it, 0.7 ms at most).
+constexpr uint32_t kGrainMax = 12000;
+constexpr float kBuzzEnd = 48.0f, kQuietEnd = 0.03f;
+constexpr int kGrainFade = 32;
+constexpr float kGrainScale = 8192.0f;       // +-4 in 16 bits, as the rings
+static_assert(2 * kGrainMax <= 2 * 2 * Insert::kRing, "BOUNCE fits in TONE's rings");
 
 // The modes of a free bar: what a glockenspiel's or a music box's are.
 constexpr float kRatio[Insert::kPartials] = {1.0f, 2.756f, 5.404f, 8.933f};
@@ -62,6 +69,8 @@ float tone_hold_s(float b) { return b >= 0.995f ? 0.0f : 0.12f * exp2(6.06f * b)
 float halo_blur_s(float a) { return 0.3f * exp2(5.0f * clamp(a, 0.0f, 1.0f)); }
 float halo_soft_hz(float b) { return 12000.0f * exp2(-3.3219f * clamp(b, 0.0f, 1.0f)); }
 float vowel_scale(float b) { return 0.7f * exp2(1.3626f * clamp(b, 0.0f, 1.0f)); }
+float bounce_gap_s(float a) { return 0.03f * exp2(4.3219f * clamp(a, 0.0f, 1.0f)); }   // x 20
+float bounce_ratio(float b) { return 0.9f - 0.4f * clamp(b, 0.0f, 1.0f); }
 void vowel_formants(float a, float *hz) {
     const float x = clamp(a, 0.0f, 1.0f) * 4.0f;
     const int k = x >= 4.0f ? 3 : int(x);
@@ -91,6 +100,9 @@ void Insert::reset() {
     age_ = swap_ = filled_ = 0;
     caught_ = 0.0f;
     stale_ = due_ = first_ = false;
+    struck_ = bouncing_ = last_ = false;
+    caught_frames_ = 0;
+    grain_at_ = -1;
 }
 
 float Insert::random() {
@@ -101,10 +113,12 @@ float Insert::random() {
 }
 
 void Insert::before(int type, float a, float b, float mix, float *l, float *r, int n) {
+    const bool struck = struck_;   // (this block's, kept through a change of type; only BOUNCE has a use for it)
     if (type != type_) {
         type_ = type;
         reset();
     }
+    struck_ = struck && type == kInsertBounce;
     if (type == kInsertDust) dust(a, b, mix, l, r, n);
     else if (type == kInsertTone) tone(a, b, mix, l, r, n);
 }
@@ -112,6 +126,7 @@ void Insert::before(int type, float a, float b, float mix, float *l, float *r, i
 void Insert::after(int type, float a, float b, float mix, float *l, float *r, int n) {
     if (type == kInsertHalo) { halo(a, b, mix, l, r, n); return; }
     if (type == kInsertVowel) { vowel(a, b, mix, l, r, n); return; }
+    if (type == kInsertBounce) { bounce(a, b, mix, l, r, n); return; }
     if (type != kInsertChime) return;
     const float hz = chime_hz(a), ring = chime_ring_s(b);
     if (hz != note_ || ring != ring_s_) {
@@ -281,6 +296,53 @@ void Insert::vowel(float a, float b, float mix, float *l, float *r, int n) {
         }
     }
     cer_vowel(l, r, n, vowel_k_, vowel_state_, 1.0f - mix, mix);
+}
+
+// BOUNCE. Struck while no train runs: the start is caught from this block on, and comes back GAP later, then again
+// and again, each gap GRAVITY's ratio of the last and each bounce kBounceLoss as loud, each as long as the gap after
+// it (so one at a time), until the gaps are under a millisecond (a buzz) or it is too quiet. Added to the track at MIX.
+void Insert::bounce(float a, float b, float mix, float *l, float *r, int n) {
+    if (struck_ && !bouncing_) {
+        bouncing_ = true;
+        last_ = false;
+        caught_frames_ = 0;
+        gap_ = wait_ = bounce_gap_s(a) * kRate;
+        loud_ = kBounceLoss;
+        grain_at_ = -1;
+    }
+    struck_ = false;
+    if (!bouncing_ || !rings_) return;
+    const float ratio = bounce_ratio(b);
+    for (int i = 0; i < n; i++) {
+        if (caught_frames_ < kGrainMax) {
+            rings_[2 * caught_frames_] = int16_t(int(clamp(l[i], -3.9999f, 3.9999f) * kGrainScale));
+            rings_[2 * caught_frames_ + 1] = int16_t(int(clamp(r[i], -3.9999f, 3.9999f) * kGrainScale));
+            caught_frames_++;
+        }
+        if (!last_ && --wait_ <= 0.0f) {   // the next bounce
+            gap_ *= ratio;
+            wait_ = gap_;
+            grain_len_ = int(gap_);
+            if (uint32_t(grain_len_) > caught_frames_) grain_len_ = int(caught_frames_);
+            grain_at_ = 0;
+            grain_loud_ = loud_;
+            loud_ *= kBounceLoss;
+            last_ = gap_ < kBuzzEnd || loud_ < kQuietEnd;
+        }
+        if (grain_at_ >= 0) {
+            const int fade = grain_len_ / 4 < kGrainFade ? grain_len_ / 4 : kGrainFade;
+            const int to_end = grain_len_ - 1 - grain_at_;
+            float g = grain_loud_ * mix * (1.0f / kGrainScale);
+            if (fade > 0 && grain_at_ < fade) g *= float(grain_at_) * reciprocal(float(fade));
+            if (fade > 0 && to_end < fade) g *= float(to_end) * reciprocal(float(fade));
+            l[i] += g * float(rings_[2 * grain_at_]);
+            r[i] += g * float(rings_[2 * grain_at_ + 1]);
+            if (++grain_at_ >= grain_len_) {
+                grain_at_ = -1;
+                if (last_) { bouncing_ = false; break; }
+            }
+        }
+    }
 }
 
 }  // namespace ceremony

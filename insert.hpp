@@ -4,6 +4,9 @@
 // of the track held and crossfaded into a drone at the window's pitch, a new one caught now and then (before them).
 // HALO: every cut smeared into a soft, blurred pad, a small diffuse room of the track's own (after them, with CHIME).
 // VOWEL: three formants, a voice's: the track sung through a mouth from U to I, big or toy-sized (after them).
+// BOUNCE: each time the track sounds anew, its start comes back again and again, closer and quieter each time, like
+// a marble dropped on a hard floor, the last ones merging into a buzz (after them). One train at a time: what
+// sounds anew while it bounces passes dry.
 // TWIN, a second playhead, is the Engine's: it needs the sample. Every knob is open to the modulators. Audio context,
 // except init.
 #pragma once
@@ -15,10 +18,11 @@
 namespace ceremony {
 
 enum InsertType { kInsertOff, kInsertChime, kInsertTwin, kInsertDust, kInsertTone, kInsertHalo, kInsertVowel,
-                  kInsertTypes };
+                  kInsertBounce, kInsertTypes };
 
-// What the knobs are, for each type. A: CHIME NOTE, TWIN DRIFT, DUST DENSITY, TONE PITCH, HALO BLUR, VOWEL VOWEL. B: CHIME
-// RING, TWIN WIDTH, DUST GRAIN, TONE HOLD, HALO SOFT, VOWEL SIZE. Both 0-100 (here 0-1); the third is MIX.
+// What the knobs are, for each type. A: CHIME NOTE, TWIN DRIFT, DUST DENSITY, TONE PITCH, HALO BLUR, VOWEL VOWEL,
+// BOUNCE GAP. B: CHIME RING, TWIN WIDTH, DUST GRAIN, TONE HOLD, HALO SOFT, VOWEL SIZE, BOUNCE GRAVITY. Both 0-100 (here
+// 0-1); the third is MIX.
 float chime_hz(float a);          // a pentatonic, 110 Hz - 3.5 kHz
 float chime_ring_s(float b);      // 0.1-6.4 s to -60 dB
 float twin_drift(float a);        // how much faster the twin is: 0-0.06
@@ -30,6 +34,9 @@ float halo_soft_hz(float b);      // the lowpass in its loop: 12 kHz (clear) dow
 float vowel_scale(float b);       // the formants times 0.7 (a big voice) to 1.8 (a toy's)
 // The three formants of VOWEL's A (U O A E I across 0-1, gliding between), in Hz, before SIZE scales them.
 void vowel_formants(float a, float *hz);
+float bounce_gap_s(float a);      // the first bounce after the start: 0.03-0.6 s
+float bounce_ratio(float b);      // each gap times this: 0.9 (it bounces on) down to 0.5 (it falls fast)
+constexpr float kBounceLoss = 0.8f;   // each bounce this much as loud as the one before (the first, too)
 
 class Insert {
 public:
@@ -39,6 +46,7 @@ public:
     bool init(uint32_t seed);                 // main context: 64 KiB for TONE
     void reset();                             // silent, as it was after init
     void recatch() { stale_ = true; }         // the track plays something else now: TONE is due a new window
+    void strike() { struck_ = true; }         // it sounds anew (a hit, a drone come round): BOUNCE may start
     // The types that come before the colour chain, then the one after it; each does nothing for the others.
     void before(int type, float a, float b, float mix, float *l, float *r, int n);
     void after(int type, float a, float b, float mix, float *l, float *r, int n);
@@ -49,6 +57,7 @@ private:
     void tone(float a, float b, float mix, float *l, float *r, int n);
     void halo(float a, float b, float mix, float *l, float *r, int n);
     void vowel(float a, float b, float mix, float *l, float *r, int n);
+    void bounce(float a, float b, float mix, float *l, float *r, int n);
 
     uint32_t start_seed_ = 1, seed_ = 1;
     int type_ = kInsertOff;
@@ -75,6 +84,12 @@ private:
     float vowel_a_ = -1, vowel_b_ = -1;
     float vowel_k_[9] = {};                   // b0 a1 a2 for each formant
     float vowel_state_[24] = {};              // 12 a side: x1 x2, then each formant's y1 y2 at 2, 6, 10
+    // BOUNCE: the start caught in TONE's rings' memory (interleaved stereo, 16-bit), and the train
+    bool struck_ = false, bouncing_ = false, last_ = false;   // last_: no bounce after the one sounding
+    uint32_t caught_frames_ = 0;              // frames of the start caught so far
+    float wait_ = 0, gap_ = 0, loud_ = 0;     // frames to the next bounce, the gap now, how loud the next is
+    int grain_at_ = -1, grain_len_ = 0;       // the bounce sounding: where in it (-1: none), how long
+    float grain_loud_ = 0;
 };
 
 }  // namespace ceremony

@@ -72,6 +72,7 @@ void Engine::reset_dsp(Track &tr) {
     tr.tilt[0] = tr.tilt[1] = 0;
     tr.fade = kFadeFrames;
     tr.strike = kStrikeBlocks;   // LPG: a hit, or a drone from its start
+    tr.insert.strike();          // BOUNCE
 }
 
 void Engine::load_track(int t, const TrackSnapshot &s, bool gates) {
@@ -251,7 +252,10 @@ void Engine::play(Track &tr, const Settings &s, float *l, float *r, int from, in
     const float before = tr.index;
     if (sample->channels == 2) cer_play_stereo(base, len, &tr.index, rate, l + from, r + from, count);
     else cer_play_mono(base, len, &tr.index, rate, l + from, r + from, count);
-    if (!s.sequence && (rate > 0 ? tr.index < before : tr.index > before)) tr.strike = kStrikeBlocks;   // round again
+    if (!s.sequence && (rate > 0 ? tr.index < before : tr.index > before)) {   // round again
+        tr.strike = kStrikeBlocks;
+        tr.insert.strike();
+    }
     if (tr.index < 0 || tr.index >= flen) tr.index = 0;   // a rate beyond a tiny segment's length
     for (int i = from; i < from + count && tr.fade > 0; i++, tr.fade--) {
         const float g = 1.0f - float(tr.fade) * (1.0f / kFadeFrames);
