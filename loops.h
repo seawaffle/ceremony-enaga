@@ -32,6 +32,12 @@ void cer_drive_stereo(float *l, float *r, int n, float a, float d, float makeup,
 // Two biquads in series (direct form I, as enaga_biquad_step) on both sides in one loop, in place. state: 16
 // floats, x1 x2 y1 y2 for the left's first and second stage, then the right's; k1, k2: b0 b1 b2 a1 a2 each.
 void cer_biquad2_stereo(float *l, float *r, int n, const float *k1, const float *k2, float *state);
+// The same with FILTER's BODY: the first stage's output through a soft clip before the second stage, and fed back
+// into the first stage clipped, so its resonance rounds off and grows ragged instead of ringing clean. The clip:
+// s(u) = u - u^3 / 6.75 on |u| <= 1.5 (1 beyond), of k y + c (k the drive, c a lean for uneven halves); out
+// (s(k y + c) - fc) * norm, fc = s(c), norm = 1 / (k s'(c)), so small signals pass as they would without it.
+void cer_biquad2_body_stereo(float *l, float *r, int n, const float *k1, const float *k2, float *state, float k,
+                             float c, float fc, float norm);
 
 /* Adds l * gain_l and r * gain_r (gains ramping by the steps each frame, from *gl, *gr, left at their final
  * values) into the mix and, scaled by the sends, the delay and reverb buses. Returns the sum of squares of the

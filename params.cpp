@@ -100,7 +100,7 @@ void fmt_from(int v, char *out, int size, void *) {
 
 const char *const kModes[] = {"DRONE", "SEQ"};
 const char *const kDivisions[] = {"1/1", "1/2", "1/4", "1/4D", "1/8", "1/8D", "1/8T", "1/16", "1/16T"};
-const char *const kFilters[] = {"LP", "HP", "BP"};
+const char *const kFilters[] = {"LP", "HP", "BP", "LPG", "NOTCH"};
 const char *const kModTypes[] = {"WAVE", "TURING", "ENV"};
 const char *const kShapes[] = {"SINE", "TRI", "SAW", "SQR", "EXP", "DRIFT"};
 const char *const kSyncs[] = {"FREE", "TEMPO", "TRIG"};
@@ -184,7 +184,7 @@ const Param kTrackParams[kTrackParamCount] = {
     {.name = "PERLIN Y", .min = 0, .max = 60, .initial = 0, .format = fmt_window},
     {.name = "THRESHOLD", .min = 0, .max = 100, .initial = 50, .format = fmt_hundredths},
     {.name = "SCALE", .min = 1, .max = 50, .initial = 10, .format = fmt_hundredths},
-    {.name = "FILTER", .min = 0, .max = 2, .initial = 0, .labels = kFilters},
+    {.name = "FILTER", .min = 0, .max = kFilterTypes - 1, .initial = 0, .labels = kFilters},
     {.name = "CUTOFF", .min = 0, .max = 200, .initial = 200, .format = fmt_cutoff},
     {.name = "RESONANCE", .min = 0, .max = 100, .initial = 0, .unit = "%"},
     {.name = "PAN", .min = -100, .max = 100, .initial = 0, .format = fmt_pan},
@@ -199,6 +199,7 @@ const Param kTrackParams[kTrackParamCount] = {
     {.name = "INSERT B", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "INSERT MIX", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "CREEP", .min = -100, .max = 100, .initial = 0, .format = fmt_creep},
+    {.name = "BODY", .min = 0, .max = 100, .initial = 0, .unit = "%"},
 };
 namespace {
 void fmt_note(float hz, char *out, int size) {          // "A4"
@@ -252,6 +253,44 @@ enaga::ui::Param insert_param(int type, int p) {
     };
     const int t = type < 0 || type >= kInsertTypes ? 0 : type;
     return p == kInsertA ? kA[t] : kB[t];
+}
+
+float lpg_decay_s(int value) { return 0.04f * enaga::dsp::exp2(float(value) * 0.06f); }
+
+namespace {
+void fmt_lpg_decay(int v, char *out, int size, void *) {   // "40MS"-"2.6S"
+    const float s = lpg_decay_s(v);
+    Line line;
+    if (s < 1.0f) line.number(int(s * 1000.0f + 0.5f)).add("MS");
+    else line.fixed(int(s * 10.0f + 0.5f), 1).add('S');
+    line.copy_to(out, size);
+}
+}  // namespace
+
+enaga::ui::Param filter_param(int type) {
+    static const Param kDecay = {.name = "DECAY", .min = 0, .max = 100, .initial = 0, .format = fmt_lpg_decay};
+    static const Param kWidth = {.name = "WIDTH", .min = 0, .max = 100, .initial = 0, .unit = "%"};
+    return type == kLowPassGate ? kDecay : type == kNotch ? kWidth : kTrackParams[kFilterD];
+}
+
+// NOTCH: two notches, WIDTH spreading them from CUTOFF (together: one deep gap) to an octave either side (a wide
+// hollow), RESO narrowing each. The others: two stages of the type, staggered Qs for a 24 dB slope, RESO raising both.
+void filter_design(int type, float hz, float resonance, float d, enaga::dsp::BiquadCoefficients &c1,
+                   enaga::dsp::BiquadCoefficients &c2) {
+    using enaga::dsp::BiquadCoefficients;
+    if (type == kNotch) {
+        const float spread = enaga::dsp::exp2(d), q = 0.5f + 6.0f * resonance;
+        const float lo = hz / spread, hi = hz * spread;
+        c1 = BiquadCoefficients::make(BiquadCoefficients::notch, lo < 20.0f ? 20.0f : lo, q, 48000.0f);
+        c2 = BiquadCoefficients::make(BiquadCoefficients::notch, hi > 20000.0f ? 20000.0f : hi, q, 48000.0f);
+        return;
+    }
+    const BiquadCoefficients::Type t = type == kHighPass  ? BiquadCoefficients::high_pass
+                                       : type == kBandPass ? BiquadCoefficients::band_pass
+                                                           : BiquadCoefficients::low_pass;
+    const float q = 1.0f + 3.0f * resonance;
+    c1 = BiquadCoefficients::make(t, hz, 0.54f * q, 48000.0f);
+    c2 = BiquadCoefficients::make(t, hz, 1.31f * q, 48000.0f);
 }
 
 const char *const kTrackGroupNames[] = {"PLAY", "SEQUENCE", "FILTER", "COLOUR", "SENDS"};

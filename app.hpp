@@ -91,7 +91,7 @@ constexpr int kTrackKnobs[kTrackScreens][4] = {
     {kMode, kDivision, kSpeed, kLevel},
     {-1, -1, -1, -1},
     {kPerlinX, kPerlinY, kThreshold, kScale},
-    {kFilterType, kCutoff, kResonance, -1},
+    {kFilterType, kCutoff, kResonance, kFilterD},
     {kDecimate, kBits, kDrive, kTone},
     {kLevel, kPan, kDelaySend, kReverbSend},
     {-1, -1, -1, -1},
@@ -186,7 +186,7 @@ private:
     static bool track_screen(Page p);
     ParamPage *current_page();
     void open_page(Page page);
-    void name_insert_knobs();
+    void name_type_knobs();
     const char *target_name(int p) const;
     void refresh_page();
     void page_changed(int p);
@@ -519,7 +519,7 @@ private:
     uint32_t hold_ms_[kTracks + 1] = {};
     int8_t scope_[128] = {};
     float response_[128] = {};               // FILTER: the response drawn, in dB, and what it was made for
-    int response_type_ = -1, response_cut_ = -1, response_res_ = -1;
+    int response_type_ = -1, response_cut_ = -1, response_res_ = -1, response_width_ = -1;
     float mix_meter_ = 0, mix_hold_ = 0;     // MIX: the meter and its held peak
     uint32_t mix_hold_ms_ = 0;
     int scope_at_ = 0;

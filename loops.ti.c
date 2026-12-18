@@ -453,6 +453,39 @@ void cer_biquad2_stereo(float *restrict l, float *restrict r, int n, const float
     state[12] = sx1; state[13] = sx2; state[14] = sy1; state[15] = sy2;
 }
 
+static inline float cer_body_clip(float y, float k, float c, float fc, float norm) {
+    float u = k * y + c;
+    u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
+    return (u - u * u * u * (1.0f / 6.75f) - fc) * norm;
+}
+
+void cer_biquad2_body_stereo(float *restrict l, float *restrict r, int n, const float *restrict k1,
+                             const float *restrict k2, float *restrict state, float k, float c, float fc, float norm) {
+    const float b0 = k1[0], b1 = k1[1], b2 = k1[2], a1 = k1[3], a2 = k1[4];
+    const float e0 = k2[0], e1 = k2[1], e2 = k2[2], f1 = k2[3], f2 = k2[4];
+    float lx1 = state[0], lx2 = state[1], ly1 = state[2], ly2 = state[3];
+    float mx1 = state[4], mx2 = state[5], my1 = state[6], my2 = state[7];
+    float rx1 = state[8], rx2 = state[9], ry1 = state[10], ry2 = state[11];
+    float sx1 = state[12], sx2 = state[13], sy1 = state[14], sy2 = state[15];
+    for (int i = 0; i < n; i++) {
+        const float xl = l[i], xr = r[i];
+        const float yl = cer_body_clip(b0 * xl + b1 * lx1 + b2 * lx2 - a2 * ly2 - a1 * ly1, k, c, fc, norm);
+        const float yr = cer_body_clip(b0 * xr + b1 * rx1 + b2 * rx2 - a2 * ry2 - a1 * ry1, k, c, fc, norm);
+        lx2 = lx1; lx1 = xl; ly2 = ly1; ly1 = yl;
+        rx2 = rx1; rx1 = xr; ry2 = ry1; ry1 = yr;
+        const float zl = e0 * yl + e1 * mx1 + e2 * mx2 - f2 * my2 - f1 * my1;
+        const float zr = e0 * yr + e1 * sx1 + e2 * sx2 - f2 * sy2 - f1 * sy1;
+        mx2 = mx1; mx1 = yl; my2 = my1; my1 = zl;
+        sx2 = sx1; sx1 = yr; sy2 = sy1; sy1 = zr;
+        l[i] = zl;
+        r[i] = zr;
+    }
+    state[0] = lx1; state[1] = lx2; state[2] = ly1; state[3] = ly2;
+    state[4] = mx1; state[5] = mx2; state[6] = my1; state[7] = my2;
+    state[8] = rx1; state[9] = rx2; state[10] = ry1; state[11] = ry2;
+    state[12] = sx1; state[13] = sx2; state[14] = sy1; state[15] = sy2;
+}
+
 float cer_ring_write(int16_t *restrict ring, uint32_t mask, uint32_t at, const float *restrict l,
                      const float *restrict r, int n) {
     float peak = 0.0f;

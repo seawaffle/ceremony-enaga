@@ -136,6 +136,7 @@ private:
         float threshold;
         float cutoff, resonance;
         int filter;
+        float filter_d;                      // FILTER's knob D, 0-1: BODY, or LPG's DECAY
         float drive, tone;
         int bits;
         float decimate;                      // Hz, >= 48000 off
@@ -162,7 +163,9 @@ private:
         float filter_state[16] = {};   // cer_biquad2_stereo: both stages, both sides (never reset, as before)
         enaga::dsp::BiquadCoefficients c1, c2;
         int filter_type = -1;
-        float cutoff = -1, resonance = -1;
+        float cutoff = -1, resonance = -1, width = 0;
+        float lpg = 0;                       // LPG: the gate, 0 shut to 1 open (its cutoff and its level)
+        int strike = 0;                      // LPG: blocks of a strike still to be heard (a hit, a loop come round)
         float gain_l = 0, gain_r = 0;        // the ramped pan gains
         float level = 0, pan = 0;            // the smoothed level and pan
         bool snap = true;                    // jump the smoothers (first block, scene recall)

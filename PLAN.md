@@ -438,6 +438,21 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    PROJECT page only: a mark for unsaved changes, the recording time left on the card (keep it uncluttered).
 3. FILTER: BODY on knob D (saturation between the two stages, 0 = as now) for LP, HP and BP; D per type for the new
    ones: LPG (D: DECAY), then NOTCH (D: WIDTH). Appended to TYPE.
+   BUILT (BODY and LPG): kFilterD appended to the track params (BODY, 0-100 %, default 0; filter_param names it by
+   TYPE, DECAY for LPG: 40 ms-2.56 s); kLowPassGate appended to TYPE. BODY: cer_biquad2_body_stereo, a cubic soft
+   clip of k y + c (k = 1 + 7 BODY, c = BODY^2 / 4, normalised to unit small-signal gain) on the first stage's
+   output, fed back into its recursion: ii 43 against the plain kernel's 10 (the clip is in the loop-carried
+   chain), about 0.55 % of a block a track on the emulator, only when BODY > 0. LPG: struck by reset_dsp (a hit,
+   play from the top) and a drone's loop coming round (play()); for 3 blocks the gate opens to 0.3 + 0.9 x the
+   block's peak, then falls by DECAY; the cutoff goes 40 Hz x (CUTOFF / 40)^gate, the level x gate glided across
+   the block; coefficients remade each block while it moves. The response drawn is LPG's open curve. Not in the
+   dice's fresh filter odds at first; then, at the user's ask, the dice reach the new filters (below).
+   NOTCH BUILT: kNotch appended; two notches, WIDTH (knob D) spreading them 2^WIDTH either side of CUTOFF, Q 0.5 +
+   6 RESO. filter_design (params.cpp) is the one design, the engine's and FILTER's drawing. Dice (user: "dice rolls
+   should be able to hit the new filters"): of the filters that aren't left open, LP 45, HP 22, BP 15, LPG 10 (cutoff
+   110-180, DECAY 10-70), NOTCH 8 (cutoff 60-150, WIDTH 0-80); BODY 15-60 on 30 % of the LP / HP / BP ones. Over
+   4000 rolls: LPG 5 %, NOTCH 4 %, BODY 12 % of tracks. tests/test_filter.cpp (NOTCH measured on the tone alone:
+   the drive, never bypassed, adds harmonics), tests/test_dice.cpp.
 4. BOUNCE insert (GAP, GRAVITY): one train per track at a time, attacks while it bounces pass dry; short trains.
 5. MUTATE on OVERVIEW knob D, with track locks.
 6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX (today: the type alone).

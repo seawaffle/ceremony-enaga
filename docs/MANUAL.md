@@ -171,9 +171,18 @@ Each track has a field of its own. A pattern is only heard in SEQ mode.
 
 The filter's response as it is now, modulation included.
 
-- **TYPE**: LP, HP or BP (low, high or band-pass), 24 dB an octave.
+- **TYPE**: LP, HP or BP (low, high or band-pass), 24 dB an octave; LPG, a low-pass gate; or NOTCH, a gap cut
+  out of the sound.
 - **CUTOFF**: 50 Hz to 15 kHz.
 - **RESO**: resonance.
+- **BODY** (LP, HP and BP): saturation inside the filter, so its resonance rounds off and grows ragged instead of
+  ringing clean, and peaks come out lower. Most of it is heard with RESO up; quiet sound passes as it was. 0 is the
+  filter as it always was.
+- **DECAY** (LPG): each time the track sounds anew (a hit, or a drone coming round its loop) the gate is struck: it
+  opens as far as that moment is loud, up to CUTOFF, then closes over DECAY, 40 ms to 2.6 s, its brightness and
+  level falling together, like something struck. Short DECAYs turn a loop into plucks; long ones barely close.
+- **WIDTH** (NOTCH): two notches, together at CUTOFF (one deep, narrow gap) or parted up to an octave either side (a
+  wide hollow); RESO narrows each. Sweep CUTOFF with a modulator for a moving hollow.
 
 <br clear="right">
 

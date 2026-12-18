@@ -32,6 +32,8 @@ int main() {
     int rolls = 0, plain = 0, open = 0, inserts = 0, moved[3] = {}, worst_low = 99, worst_high = 0, loaded = 0;
     int links = 0, could_link = 0;
     bool linked_right = true;
+    int gates = 0, notches = 0, bodies = 0;
+    bool knob_d_right = true;   // BODY only on a filter that does something; DECAY and WIDTH in their ranges
     for (int i = 0; i < 4000; i++) {
         static Snapshot base;
         base.defaults();
@@ -91,6 +93,15 @@ int main() {
         loaded += s.values[kDecimate] < 200 && s.values[kBits] < 16 && s.values[kDrive] > 0;
         open += s.values[kFilterType] == kLowPass && s.values[kCutoff] == 200;
         inserts += s.values[kInsert] != kInsertOff;
+        const int type = s.values[kFilterType], d = s.values[kFilterD];
+        const bool shut = type == kLowPass && s.values[kCutoff] == 200;
+        gates += type == kLowPassGate;
+        notches += type == kNotch;
+        bodies += type <= kBandPass && d > 0;
+        knob_d_right = knob_d_right && (type == kLowPassGate ? d >= 10 && d <= 70
+                                        : type == kNotch      ? d <= 80
+                                        : shut                ? d == 0
+                                                              : d == 0 || (d >= 15 && d <= 60));
         creeping += s.values[kCreep] != 0;
         creep_fastest = std::max(creep_fastest, std::abs(int(s.values[kCreep])));
         for (int m = 0; m < kMods; m++) {   // every other track in sequence here: a moving modulator may follow one
@@ -106,6 +117,10 @@ int main() {
     std::printf("of %d: uncoloured %d, all three crushers %d, filter open %d, insert %d, moved %d / %d / %d, hits %d-%d\n",
                 rolls, plain, loaded, open, inserts, moved[0], moved[1], moved[2], worst_low, worst_high);
     t.check("every value in its range", in_range);
+    std::printf("LPG %d, NOTCH %d, BODY %d\n", gates, notches, bodies);
+    t.check("the new filters come up now and then", gates > rolls / 40 && gates < rolls / 10 && notches > rolls / 50 &&
+                                                       notches < rolls / 12 && bodies > rolls / 30 && bodies < rolls / 5);
+    t.check("knob D as its type wants it", knob_d_right);
     t.check("segment, MODE, DIVISION, LEVEL and mute left alone", kept);
     t.check("at most two parameters moved, never LEVEL, and no old routing left", routed);
     t.check("SPEED never near standing still", speed);

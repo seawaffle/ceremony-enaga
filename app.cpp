@@ -347,7 +347,7 @@ void Ceremony::open_page(Page page) {
             knob_map_[k] = p;
             knob_params_[k] = p < 0 ? kBlank : kTrackParams[p];
         }
-        name_insert_knobs();
+        name_type_knobs();
         knobs_.set(kScreenNames[page], knob_params_, knob_count_, knob_vals_);
         knobs_.show_group(0);
     } else if (current_page() == &global_page_) {
@@ -368,8 +368,9 @@ void Ceremony::open_page(Page page) {
     refresh_page();
 }
 
-// COLOUR's second set: what its knobs are depends on the type in the slot.
-void Ceremony::name_insert_knobs() {
+// Knobs that are what a type makes them: FILTER's D by the filter's TYPE, COLOUR's second set by the insert's.
+void Ceremony::name_type_knobs() {
+    if (page_ == kFilter) knob_params_[3] = filter_param(engine_.track[track_].values[kFilterType]);
     if (page_ != kColour) return;
     const int type = engine_.track[track_].values[kInsert];
     knob_params_[5] = insert_param(type, kInsertA);
@@ -379,6 +380,7 @@ void Ceremony::name_insert_knobs() {
 
 // A track parameter's name as a modulator's destination: the insert's knobs go by what they are in the slot's type.
 const char *Ceremony::target_name(int p) const {
+    if (p == kFilterD) return filter_param(engine_.track[track_].values[kFilterType]).name;
     const int type = engine_.track[track_].values[kInsert];
     return (p == kInsertA || p == kInsertB) && type != kInsertOff ? insert_param(type, p).name : kTrackParams[p].name;
 }
@@ -387,7 +389,7 @@ const char *Ceremony::target_name(int p) const {
 // keep pointing at the same value arrays, so they keep their group.
 void Ceremony::refresh_page() {
     if (current_page() == &knobs_) {
-        name_insert_knobs();
+        name_type_knobs();
         for (int k = 0; k < knob_count_; k++) knob_vals_[k] = knob_map_[k] < 0 ? 0 : engine_.track[track_].values[knob_map_[k]];
         return;
     }
@@ -418,7 +420,7 @@ void Ceremony::page_changed(int p) {
     if (current_page() == &knobs_) {
         touch(track_);
         if (knob_map_[p] >= 0) engine_.track[track_].values[knob_map_[p]] = int16_t(knob_vals_[p]);
-        if (knob_map_[p] == kInsert) name_insert_knobs();
+        if (knob_map_[p] == kInsert || knob_map_[p] == kFilterType) name_type_knobs();
         return;
     }
     if (current_page() == &global_page_) {

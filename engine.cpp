@@ -15,6 +15,7 @@ namespace {
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 constexpr int kBlock = ENAGA_BLOCK_FRAMES;
 constexpr int kFadeFrames = 32;              // de-click on retrigger
+constexpr int kStrikeBlocks = 3;             // LPG: how long a strike listens for how loud it is (4 ms)
 constexpr uint32_t kSeepMost = 45000;        // blocks: 60 s
 constexpr int kBarTicks = 4 * 96;
 constexpr float kTiltC = 0.90058f;           // exp(-2 pi 800 / 48000), the overdrive's tone split
@@ -70,6 +71,7 @@ void Engine::reset_dsp(Track &tr) {
     for (float &x : tr.srr) x = 0;
     tr.tilt[0] = tr.tilt[1] = 0;
     tr.fade = kFadeFrames;
+    tr.strike = kStrikeBlocks;   // LPG: a hit, or a drone from its start
 }
 
 void Engine::load_track(int t, const TrackSnapshot &s, bool gates) {
@@ -138,6 +140,7 @@ void Engine::settings_for(int t, Settings &s, const float *mod) {
     s.filter = int(v[kFilterType]);
     s.cutoff = cutoff_hz(v[kCutoff]);
     s.resonance = v[kResonance] * 0.01f;
+    s.filter_d = v[kFilterD] * 0.01f;
     s.drive = v[kDrive] * 0.01f;
     s.tone = v[kTone] * 0.01f;
     s.bits = int(v[kBits]);             // truncated, as ceremony does
@@ -245,8 +248,10 @@ void Engine::play(Track &tr, const Settings &s, float *l, float *r, int from, in
         if (m <= count) { count = m < 0 ? 0 : m; ends = true; }   // =: or one that ends with the block starts again
     }
     const int16_t *base = sample->data + tr.start * sample->channels;
+    const float before = tr.index;
     if (sample->channels == 2) cer_play_stereo(base, len, &tr.index, rate, l + from, r + from, count);
     else cer_play_mono(base, len, &tr.index, rate, l + from, r + from, count);
+    if (!s.sequence && (rate > 0 ? tr.index < before : tr.index > before)) tr.strike = kStrikeBlocks;   // round again
     if (tr.index < 0 || tr.index >= flen) tr.index = 0;   // a rate beyond a tiny segment's length
     for (int i = from; i < from + count && tr.fade > 0; i++, tr.fade--) {
         const float g = 1.0f - float(tr.fade) * (1.0f / kFadeFrames);
@@ -326,21 +331,49 @@ void Engine::colour(Track &tr, const Settings &s, float *l, float *r, int n) {
         if (!tilt) { tr.tilt[0] = l[n - 1]; tr.tilt[1] = r[n - 1]; }
     }
 
-    if (s.filter != tr.filter_type || s.cutoff - tr.cutoff > 0.1f || tr.cutoff - s.cutoff > 0.1f ||
-        s.resonance - tr.resonance > 0.01f || tr.resonance - s.resonance > 0.01f) {
+    // LPG: struck (a hit, a drone's loop come round), the gate opens as far as the cut is loud, then closes over
+    // DECAY, taking the cutoff down from the knob's toward 40 Hz and the level with it, as one.
+    const bool lpg = s.filter == kLowPassGate;
+    const float was = tr.lpg;
+    float cutoff = s.cutoff;
+    if (lpg) {
+        if (tr.strike > 0) {
+            tr.strike--;
+            const float open = clamp(0.3f + 0.9f * cer_peak2(l, r, n), 0.0f, 1.0f);
+            if (open > tr.lpg) tr.lpg = open;
+        } else {
+            tr.lpg *= exp2(-float(n) * reciprocal(kRate * 0.6931f * lpg_decay_s(int(s.filter_d * 100.0f + 0.5f))));
+        }
+        cutoff = cutoff > 40.0f ? 40.0f * exp2(tr.lpg * log2(cutoff * (1.0f / 40.0f))) : cutoff;
+    } else {
+        tr.strike = 0;
+    }
+    const float width = s.filter == kNotch ? s.filter_d : 0.0f;   // (the only knob D in the curve)
+    if (s.filter != tr.filter_type || cutoff - tr.cutoff > 0.1f || tr.cutoff - cutoff > 0.1f ||
+        s.resonance - tr.resonance > 0.01f || tr.resonance - s.resonance > 0.01f || width != tr.width) {
         tr.filter_type = s.filter;
-        tr.cutoff = s.cutoff;
+        tr.cutoff = cutoff;
         tr.resonance = s.resonance;
-        const BiquadCoefficients::Type type = s.filter == kHighPass  ? BiquadCoefficients::high_pass
-                                              : s.filter == kBandPass ? BiquadCoefficients::band_pass
-                                                                      : BiquadCoefficients::low_pass;
-        const float q = 1.0f + 3.0f * s.resonance;
-        tr.c1 = BiquadCoefficients::make(type, s.cutoff, 0.54f * q, kRate);
-        tr.c2 = BiquadCoefficients::make(type, s.cutoff, 1.31f * q, kRate);
+        tr.width = width;
+        filter_design(s.filter, cutoff, s.resonance, width, tr.c1, tr.c2);
     }
     const float k1[5] = {tr.c1.b0, tr.c1.b1, tr.c1.b2, tr.c1.a1, tr.c1.a2};
     const float k2[5] = {tr.c2.b0, tr.c2.b1, tr.c2.b2, tr.c2.a1, tr.c2.a2};
-    cer_biquad2_stereo(l, r, n, k1, k2, tr.filter_state);
+    if (s.filter <= kBandPass && s.filter_d > 0.0f) {   // BODY: a saturator after the first stage, in its own loop too
+        const float body = s.filter_d, k = 1.0f + 7.0f * body, c = 0.25f * body * body;   // drive, and a lean
+        const float fc = c - c * c * c * (1.0f / 6.75f), slope = 1.0f - c * c * (1.0f / 2.25f);
+        cer_biquad2_body_stereo(l, r, n, k1, k2, tr.filter_state, k, c, fc, reciprocal(k * slope));
+    } else {
+        cer_biquad2_stereo(l, r, n, k1, k2, tr.filter_state);
+    }
+    if (lpg) {   // the level with the gate, glided across the block
+        const float step = (tr.lpg - was) * (1.0f / float(n));
+        for (int i = 0; i < n; i++) {
+            const float g = was + step * float(i + 1);
+            l[i] *= g;
+            r[i] *= g;
+        }
+    }
 }
 
 void Engine::render(const float *, float *out, uint32_t frames) {

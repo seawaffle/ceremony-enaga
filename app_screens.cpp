@@ -614,15 +614,11 @@ void Ceremony::draw_filter(enaga::Canvas &canvas) {
     draw_header(canvas, true);
     const TrackShared &sh = engine_.track[track_];
     const int type = sh.effective[kFilterType], cut = sh.effective[kCutoff], res = sh.effective[kResonance];
-    if (type != response_type_ || cut != response_cut_ || res != response_res_) {
-        response_type_ = type; response_cut_ = cut; response_res_ = res;
-        using enaga::dsp::BiquadCoefficients;
-        const BiquadCoefficients::Type t = type == kHighPass  ? BiquadCoefficients::high_pass
-                                           : type == kBandPass ? BiquadCoefficients::band_pass
-                                                               : BiquadCoefficients::low_pass;
-        const float hz = cutoff_hz(float(cut)), q = 1.0f + 3.0f * float(res) * 0.01f;
-        const BiquadCoefficients c1 = BiquadCoefficients::make(t, hz, 0.54f * q, 48000.0f);
-        const BiquadCoefficients c2 = BiquadCoefficients::make(t, hz, 1.31f * q, 48000.0f);
+    const int width = type == kNotch ? sh.effective[kFilterD] : 0;
+    if (type != response_type_ || cut != response_cut_ || res != response_res_ || width != response_width_) {
+        response_type_ = type; response_cut_ = cut; response_res_ = res; response_width_ = width;
+        enaga::dsp::BiquadCoefficients c1, c2;
+        filter_design(type, cutoff_hz(float(cut)), float(res) * 0.01f, float(width) * 0.01f, c1, c2);
         for (int x = 0; x < 128; x++) {
             const float f = frequency_at(x);
             response_[x] = magnitude_db(c1, f) + magnitude_db(c2, f);
@@ -669,8 +665,9 @@ void Ceremony::draw_filter(enaga::Canvas &canvas) {
     const int by = kStageTop + 66;
     const int end = gfx::big(canvas, 1, by, big, 15, 4);
     gfx::tiny(canvas, end + 2, by + 6, unit, 9);
-    static const char *const kTypes[] = {"LOW PASS", "HIGH PASS", "BAND PASS"};
-    const char *name = kTypes[type < 0 ? 0 : type > 2 ? 2 : type];
+    static const char *const kTypes[] = {"LOW PASS", "HIGH PASS", "BAND PASS", "LOW PASS GATE", "NOTCH"};
+    static_assert(sizeof kTypes / sizeof kTypes[0] == kFilterTypes, "a name for each filter type");
+    const char *name = kTypes[type < 0 ? 0 : type >= kFilterTypes ? kFilterTypes - 1 : type];
     const int w = gfx::tiny_width(name) + 8;
     gfx::round_rect(canvas, 128 - w, by + 2, w, 9, 12);
     gfx::tiny(canvas, 128 - w + 4, by + 4, name, 0);

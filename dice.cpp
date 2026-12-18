@@ -29,8 +29,14 @@ constexpr Odds kTrackOdds[] = {
 // The filter: open this often, in percent, or a type with a cutoff that leaves something to hear.
 constexpr int kFilterOpen = 50;
 constexpr struct { int16_t weight, type, lo, hi; } kFilterOdds[] = {
-    {55, kLowPass, 85, 170}, {25, kHighPass, 20, 110}, {20, kBandPass, 60, 115},
+    {45, kLowPass, 85, 170}, {22, kHighPass, 20, 110}, {15, kBandPass, 60, 115},
+    {10, kLowPassGate, 110, 180}, {8, kNotch, 60, 150},   // a gate opening bright; a gap in the middle of things
 };
+constexpr int kFilterKinds = int(sizeof kFilterOdds / sizeof kFilterOdds[0]);
+// Knob D by type: BODY now and then on a filter that does something (it costs, and is heard with RESO); LPG's DECAY
+// from a pluck to a slow fall (95 ms-0.7 s); NOTCH's WIDTH anywhere from one deep gap to a wide hollow.
+constexpr int kBodyOdds = 30, kBodyLow = 15, kBodyHigh = 60;
+constexpr int kDecayLow = 10, kDecayHigh = 70, kWidthHigh = 80;
 constexpr Odds kResonanceOdds[] = {{kResonance, 75, 0, 30}, {kResonance, 25, 30, 70}};
 constexpr int kHighPassResonance = 30;
 constexpr int kDrivenResonance = 30;                   // a low- or band-pass's, where DRIVE is on or moved
@@ -141,17 +147,21 @@ void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid 
     for (int p : kRolled) s.values[p] = int16_t(roll(random, kTrackOdds, p));
     s.values[kPan] = int16_t((between(random, -100, 100) + between(random, -100, 100)) / 2);   // leaning to the centre
 
+    s.values[kFilterD] = 0;
     if (between(random, 1, 100) <= kFilterOpen) {
         s.values[kFilterType] = kLowPass;
         s.values[kCutoff] = kTrackParams[kCutoff].max;
         s.values[kResonance] = 0;
     } else {
-        const auto &f = kFilterOdds[pick(random, 3, [](int i) { return int(kFilterOdds[i].weight); })];
+        const auto &f = kFilterOdds[pick(random, kFilterKinds, [](int i) { return int(kFilterOdds[i].weight); })];
         s.values[kFilterType] = f.type;
         s.values[kCutoff] = int16_t(between(random, f.lo, f.hi));
         // A high-pass's resonance stays low: down where it cuts, in the bass, a peak is a boom that saturates the output.
         s.values[kResonance] = int16_t(f.type == kHighPass ? between(random, 0, kHighPassResonance)
                                                            : roll(random, kResonanceOdds, kResonance));
+        if (f.type == kLowPassGate) s.values[kFilterD] = int16_t(between(random, kDecayLow, kDecayHigh));
+        else if (f.type == kNotch) s.values[kFilterD] = int16_t(between(random, 0, kWidthHigh));
+        else if (between(random, 1, 100) <= kBodyOdds) s.values[kFilterD] = int16_t(between(random, kBodyLow, kBodyHigh));
     }
 
     scratch.generate(track_noise_seed(t), float(s.values[kScale]) * 0.01f);

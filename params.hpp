@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include <enaga/dsp/filter.hpp>
 #include <enaga/ui.hpp>
 
 namespace ceremony {
@@ -17,6 +18,7 @@ enum TrackParam {
     kDelaySend, kReverbSend,                         // SENDS
     kInsert, kInsertA, kInsertB, kInsertMix,         // COLOUR, the second set: insert.hpp says what A and B are
     kCreep,                                          // SLICE: the segment sliding through the sample
+    kFilterD,                                        // FILTER's knob D: what it is goes by the TYPE (filter_param)
     kTrackParamCount
 };
 extern const enaga::ui::Param kTrackParams[kTrackParamCount];
@@ -24,7 +26,14 @@ extern const char *const kTrackGroupNames[];
 // INSERT A or B (`p`) as the type in the slot means it: its name and how it is shown.
 enaga::ui::Param insert_param(int type, int p);
 
-enum FilterType { kLowPass, kHighPass, kBandPass };
+enum FilterType { kLowPass, kHighPass, kBandPass, kLowPassGate, kNotch, kFilterTypes };
+// FILTER's knob D (kFilterD) as `type` means it: BODY for LP, HP and BP, DECAY for LPG, WIDTH for NOTCH.
+enaga::ui::Param filter_param(int type);
+// The filter's two stages for `type` at `hz`, RESO `resonance` and knob D `d` (0-1; only NOTCH's WIDTH shapes the
+// curve), at 48 kHz: the engine's, and FILTER's drawing of it. LPG is a low-pass here (its gate moves the cutoff).
+void filter_design(int type, float hz, float resonance, float d, enaga::dsp::BiquadCoefficients &c1,
+                   enaga::dsp::BiquadCoefficients &c2);
+float lpg_decay_s(int value);          // LPG's DECAY (0-100) to seconds, 0.04-2.56
 constexpr int kDivisionCount = 9;
 // Divisions in display order: 1/1 1/2 1/4 1/4D 1/8 1/8D 1/8T 1/16 1/16T, as clock ticks (96 to the quarter).
 extern const int kDivisionTicks[kDivisionCount];
