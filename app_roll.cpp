@@ -58,6 +58,7 @@ bool Ceremony::roll_target(int i, RollEntry &e) {
     if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
     if (g < 0 || g == kBpm || g == kMaster || g == kTune || g == kDelayReturn || g == kReverbReturn) return false;
     if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize || g == kTakePast || g == kMutate) return false;
+    if (g == kLocks) return false;
     if (g == kSceneDrift || g == kSceneStray) return false;
     e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];
     return true;
@@ -91,6 +92,7 @@ void Ceremony::roll_all() {
     if (pending_project_) return;        // a project is coming in, about to replace it all
     const int strength = engine_.global[kMutate];
     if (strength == 0) { notice_.show("MUTATE IS AT 0%"); return; }   // nothing moves, and the undo stays
+    if (!unlocked()) { notice_.show("EVERY TRACK LOCKED"); return; }
     if (strength < 100) { mutate_all(float(strength) * 0.01f); return; }
     mutated_ = false;
     drop_cue();
@@ -100,23 +102,27 @@ void Ceremony::roll_all() {
     segment_tracks_ = 0;
     stored_scene_ = -1;
     before_roll_.capture(engine_);
-    roll_all_tracks_ = (1u << kTracks) - 1;
+    const uint32_t rolled = unlocked();
+    roll_all_tracks_ = rolled;
     Snapshot &next = project_->current;  // (no room for one on the stack)
     next = before_roll_;
     uint32_t sequences = 0;   // every track's MODE first, so a modulator can be rolled to follow another's triggers
     for (int t = 0; t < kTracks; t++) {
         TrackSnapshot &s = next.tracks[t];
-        const Roll r = roll();
-        s.values[kMode] = r.mode;
-        s.values[kDivision] = r.division;
-        s.segment_start = r.start;
-        s.segment_end = r.end;
-        if (r.mode && !s.mute) sequences |= 1u << t;   // a muted one fires nothing
+        if (rolled >> t & 1) {
+            const Roll r = roll();
+            s.values[kMode] = r.mode;
+            s.values[kDivision] = r.division;
+            s.segment_start = r.start;
+            s.segment_end = r.end;
+        }
+        if (s.values[kMode] && !s.mute) sequences |= 1u << t;   // a muted one fires nothing
     }
-    for (int t = 0; t < kTracks; t++) roll_track(next.tracks[t], t, random_, roll_grid_, sequences);
-    apply_snapshot(next);
+    for (int t = 0; t < kTracks; t++)
+        if (rolled >> t & 1) roll_track(next.tracks[t], t, random_, roll_grid_, sequences);
+    restart_tracks(next, rolled);
     refresh_page();
-    notice_.show("ALL ROLLED  CLR: UNDO");
+    notice_.show(locks() ? "ROLLED  CLR: UNDO" : "ALL ROLLED  CLR: UNDO");
 }
 
 // Back to what was, but for the tracks that have drifted elsewhere since, and the levels, mutes and solos: the roll
@@ -137,9 +143,10 @@ void Ceremony::undo_roll_all() {
         next.tracks[t].mute = now.mute;
         next.tracks[t].solo = now.solo;
     }
+    const uint32_t back = roll_all_tracks_;
     roll_all_tracks_ = 0;
-    if (mutated_) apply_in_place(next, ~0u);
-    else apply_snapshot(next);
+    if (mutated_) apply_in_place(next, back);
+    else restart_tracks(next, back);
     mutated_ = false;
     refresh_page();
     notice_.show("UNDONE");
@@ -161,7 +168,7 @@ void Ceremony::mutate_all(float strength) {
     uint32_t changed = 0;
     for (int tries = 0; tries < 8 && !changed; tries++)
         for (int t = 0; t < kTracks; t++) {
-            if (changed >> t & 1) continue;
+            if ((changed | locks()) >> t & 1) continue;
             if (float(random_.next() >> 8) * (1.0f / 16777216.0f) >= odds) continue;
             if (mutate_track(next.tracks[t], t, strength, sample_.frames, random_, roll_grid_)) changed |= 1u << t;
         }
@@ -193,6 +200,7 @@ void Ceremony::apply_in_place(const Snapshot &next, uint32_t tracks) {
 // F1 + OK: every track's, and DRIFT lets go of them all. What they were is kept for CLR.
 void Ceremony::roll_segments(bool all) {
     if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
+    if (all && !unlocked()) { notice_.show("EVERY TRACK LOCKED"); return; }
     if (all) {
         drop_seeps();
         drift_.release();   // all of it new: nothing of anyone's to keep
@@ -202,7 +210,8 @@ void Ceremony::roll_segments(bool all) {
     roll_count_ = 0;
     roll_all_tracks_ = 0;
     stored_scene_ = -1;
-    segment_tracks_ = all ? (1u << kTracks) - 1 : 1u << track_;
+    segment_tracks_ = all ? unlocked() : 1u << track_;
+    segments_all_ = all;
     for (int t = 0; t < kTracks; t++) {
         if (!(segment_tracks_ >> t & 1)) continue;
         const TrackShared &sh = engine_.track[t];
@@ -210,13 +219,13 @@ void Ceremony::roll_segments(bool all) {
         randomize(t);
     }
     refresh_page();
-    notice_.show(all ? "8 REROLLED  CLR: UNDO" : "REROLLED  CLR: UNDO");
+    notice_.show(!all ? "REROLLED  CLR: UNDO" : locks() ? "ROLLED  CLR: UNDO" : "8 REROLLED  CLR: UNDO");
 }
 
 // The segments, MODEs and DIVISIONs back, but for tracks that have drifted elsewhere since; everything else, turned
 // since or not, stays as it is.
 void Ceremony::undo_segments() {
-    if (segment_tracks_ == (1u << kTracks) - 1) {   // as F1 + OK left them (a track crossing now drops its bit)
+    if (segments_all_) {   // F1 + OK's
         drop_seeps();
         drift_.release();
     } else {

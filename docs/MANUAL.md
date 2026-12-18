@@ -51,7 +51,8 @@ store it as a scene, and roll again.
 | OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
 | CLR | Undoes the last roll (OK, F1 + OK, F1 + CLR) or F1 + STEP | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
 
-On [MIXER](#mixer) the lower pads mute, and solo with F1.
+On [MIXER](#mixer) the lower pads mute, and solo with F1. Elsewhere, **hold a track's pad** for most of a second to
+[lock](#locking-a-track) it, and again to let it go.
 
 The small squares beside some screens' names show which group of four knobs you are on. The four dots at the top right
 are the beats of the bar.
@@ -120,7 +121,13 @@ On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the del
 STRAY, CREEP and a modulator's depth on it, and the project's settings. On a modulator's depths, each comes up 0 half the time.
 Only the big roll on OVERVIEW rolls CREEP, and leaves it off more often than not.
 
-OK can't be undone. Store a scene first if you might want the track back.
+### Locking a track
+
+Found a part that holds the piece together? **Hold its pad** (the lower row) for most of a second: the notice says
+TRACK 3 LOCKED, and OVERVIEW shows a padlock over its level. Hold it again to let it go. A locked track is left out of
+F1 + OK, F1 + CLR on OVERVIEW (the big roll and MUTATE) and [DRIFT](#drift), and plays on through them without a
+break. What you do to it yourself still happens: OK on it, its knobs and F1 + CLR on its screens. A scene recall
+changes it too, as it changes everything. Locks are saved with the project.
 
 ## The track screens
 
@@ -278,6 +285,7 @@ follows only one modulator: giving it a depth here takes it from any other.
 <img src="screens/overview.png" width="256" align="right" alt="OVERVIEW">
 
 All eight tracks: each one's segment and playhead, a wave for a drone or the division for a sequence, and its level.
+A padlock over the level marks a locked track.
 
 - **BPM**: 20 to 300.
 - **SWING**: 50 % is straight. It moves the offbeats of 1/2, 1/4, 1/8 and 1/16.

@@ -465,7 +465,11 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    span, peaks at once and falling 48 dB/s; drawn dim and solid under the curve, a full-scale sine at the 0 dB line,
    -72 dB the floor.
 5. MUTATE on OVERVIEW knob D, with track locks.
-   MUTATE BUILT (locks not yet: their gesture and whether a scene recall overrides one are the user's to choose).
+   MUTATE BUILT, committed 7c1a1b6. LOCKS BUILT (user: long press; a scene recall overrides): kLocks appended (a
+   bitmask global, saved, on no page). A track pad held kLockMs (800) where a press selects the track toggles it;
+   locked tracks are out of the big roll, MUTATE, F1 + OK and DRIFT's `can`; OK, knob rolls and recalls still change
+   them. Rolls now restart only the tracks they roll (restart_tracks), so a locked one plays on. A padlock over the
+   meter on OVERVIEW. tests: test_app (hold, release, roll, F1 + OK, MUTATE, DRIFT, recall).
    kMutate appended (global, saved with the project, initial 100 = the big roll). Below 100, F1 + CLR runs
    mutate_track (dice.cpp) on each track with odds 2m + 5 % (retrying until one changes); each setting with odds
    m + 5 %; distances interpolated on the review's columns (0/10/30/60/100 %). Pattern: 32 nearby windows and

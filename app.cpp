@@ -79,6 +79,7 @@ void Ceremony::update(uint32_t ms) {
     }
     if (old_sample_ && engine_.sample_released()) { delete[] old_sample_; old_sample_ = nullptr; }
     service_cue();
+    service_lock();
     service_drift();
     for (int t = 0; t < kTracks; t++) regenerate_grid(t);
     if (ms - last_leds_ >= 33) { last_leds_ = ms; update_leds(); }
@@ -278,9 +279,12 @@ void Ceremony::on_pad_press(int pad, int) {
     if (func_) { engine_.track[t].mute = !engine_.track[t].mute; return; }
     if (performing()) { engine_.perform_feed = engine_.perform_feed ^ (1u << t); return; }
     select_track(t);
+    lock_pad_ = t;                    // held on: a lock (service_lock)
+    lock_pad_ms_ = now_;
 }
 
 void Ceremony::on_pad_release(int pad) {
+    if (track_of_pad(pad) == lock_pad_) lock_pad_ = -1;
     const int effect = screen_of_pad(pad);
     if (effect >= 0) perform_release(effect);   // whatever page is open: an effect never outlives its press
 }
@@ -539,6 +543,17 @@ void Ceremony::mod_changed(int i) {
     }
     sh.mods[mod_][index] = int16_t(v);
     if (index == kModType || index == kModSync) build_mod_page();   // what is shown depends on these
+}
+
+// A track's pad held long enough: it locks, or is let go.
+void Ceremony::service_lock() {
+    if (lock_pad_ < 0 || now_ - lock_pad_ms_ < kLockMs) return;
+    const int t = lock_pad_;
+    lock_pad_ = -1;
+    const uint32_t now = locks() ^ (1u << t);
+    engine_.global[kLocks] = int16_t(now);
+    if (now >> t & 1) drop_seep(t);   // on its way to another cell: it stays
+    notice_.show(Line("TRACK ").number(t + 1).add(now >> t & 1 ? " LOCKED" : " UNLOCKED"));
 }
 
 void Ceremony::select_track(int t) {

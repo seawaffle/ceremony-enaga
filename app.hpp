@@ -429,6 +429,16 @@ private:
     Page page_ = kOverview;
     int track_ = 0, mod_ = 0;
     bool func_ = false;
+    // Track locks: a locked track is left out of the big roll, MUTATE, F1 + OK and DRIFT (a scene recall, OK and the
+    // knobs still change it). Held kLockMs, a track's pad locks it or lets it go.
+    static constexpr uint32_t kLockMs = 800;
+    int lock_pad_ = -1;                       // the track whose pad is held, until it locks or is let go
+    uint32_t lock_pad_ms_ = 0;
+    uint32_t locks() const { return uint32_t(engine_.global[kLocks]) & ((1u << kTracks) - 1); }
+    uint32_t unlocked() const { return ((1u << kTracks) - 1) & ~locks(); }
+    void service_lock();
+    void restart_tracks(const Snapshot &s, uint32_t tracks);
+    bool segments_all_ = false;               // the last segment roll was F1 + OK's
     uint32_t now_ = 0;
 
     ParamPage knobs_, global_page_, mod_page_, mixer_page_;

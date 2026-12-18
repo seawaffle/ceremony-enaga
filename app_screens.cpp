@@ -568,6 +568,12 @@ void Ceremony::draw_overview(enaga::Canvas &canvas) {
             for (int i = 0; i < 14; i++)
                 canvas.pixel(100 + i, y + 4 + kWave[(i + (now_ / 90)) % 8], audible ? 9 : 3);
         }
+        if (locks() >> t & 1) {   // locked: a padlock over the meter
+            static const char *const kPadlock[5] = {".###.", ".#.#.", "#####", "##.##", "#####"};
+            for (int r = 0; r < 5; r++)
+                for (int c = 0; c < 5; c++)
+                    if (kPadlock[r][c] == '#') canvas.pixel(119 + c, y + r, audible ? 13 : 6);
+        }
         // Level: a short meter at the lane's end.
         const int m = int(clamp01(enaga::ui::meter_db(sh.peak)) * 10.0f);
         gfx::hline(canvas, 117, y + 7, 10, 2);

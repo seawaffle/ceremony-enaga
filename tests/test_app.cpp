@@ -455,6 +455,92 @@ int main() {
         return 0;
     });
 
+    // Track locks: a track's pad held 0.8 s locks it; the big roll, MUTATE and F1 + OK leave it alone; a scene recall
+    // doesn't.
+    auto hold_pad = [](int track, int ms) {
+        event(ENAGA_EVENT_PAD_PRESS, uint16_t(2 * track), 100);
+        pump(ms / 20);
+        event(ENAGA_EVENT_PAD_RELEASE, uint16_t(2 * track), 0);
+        pump(1);
+    };
+    auto kept_only = [](Checks &c, const Project &now, const Project &before, int track) {
+        int changed = 0;
+        for (int t = 0; t < kTracks; t++) changed += !same_track(now.current.tracks[t], before.current.tracks[t]);
+        c.check("the locked track as it was", same_track(now.current.tracks[track], before.current.tracks[track]));
+        return changed;
+    };
+    isolated("a held pad locks its track: F1 + CLR rolls the other seven", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        hold_pad(2, 1000);
+        hold_pad(5, 300);                        // a press, not held long: no lock
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("the lock saved, the short press not a lock", now.global[kLocks] == 1 << 2);
+        c.check("the other seven rolled", kept_only(c, now, before, 2) == kTracks - 1);
+        return 0;
+    });
+    isolated("held again, it's let go", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        hold_pad(2, 1000);
+        hold_pad(2, 1000);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("no locks", now.global[kLocks] == 0);
+        return 0;
+    });
+    isolated("F1 + OK and MUTATE leave a locked track alone, and CLR too", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        hold_pad(0, 1000);
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_OK);
+        mutate_to(60);
+        with_f1(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("others changed", kept_only(c, now, before, 0) >= 1);
+        return 0;
+    });
+    isolated("DRIFT leaves a locked track where it is", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        hold_pad(3, 1000);
+        save_as();
+        key(ENAGA_KEY_F8);                       // SCENES: DRIFT on knob A, at its quickest
+        event(ENAGA_EVENT_ENCODER, 0, 100);
+        pump(1);
+        if (!enaga::clock::running()) key(ENAGA_KEY_F5);
+        pump(6000);                              // two minutes
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        const int moved = kept_only(c, now, before, 3);
+        std::printf("  DRIFT: %d tracks moved\n", moved);
+        c.check("others moved", moved >= 3);
+        return 0;
+    });
+    isolated("a scene recall changes a locked track", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        with_f1(step(1));                        // scene 1: as it is
+        key(ENAGA_KEY_OK);                       // track 1's segment rolled
+        hold_pad(0, 1000);                       // and locked
+        key(step(1));                            // recalled
+        pump(10);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("the locked track as scene 1 has it", same_track(now.current.tracks[0], now.scenes[0].tracks[0]));
+        return 0;
+    });
+
     // OK and F1 + OK: a segment, MODE and DIVISION each; CLR puts those back and nothing else.
     auto same_segment = [](const TrackSnapshot &a, const TrackSnapshot &b) {
         return a.segment_start == b.segment_start && a.segment_end == b.segment_end &&

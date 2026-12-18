@@ -14,6 +14,19 @@ void Ceremony::apply_snapshot(const Snapshot &s, uint32_t frames) {
     }
 }
 
+// The tracks given, to `s`, each from its start as a scene's: what the others play goes on.
+void Ceremony::restart_tracks(const Snapshot &s, uint32_t tracks) {
+    const uint32_t frames = sample_.data ? sample_.frames : 0;
+    for (int t = 0; t < kTracks; t++) {
+        if (!(tracks >> t & 1)) continue;
+        TrackSnapshot ts = s.tracks[t];
+        ts.clamp(frames);
+        engine_.load_track(t, ts);
+        set_segment(t, ts.segment_start, ts.segment_end);
+        engine_.track[t].reset_serial = engine_.track[t].reset_serial + 1;
+    }
+}
+
 // F1 + STEP. What the cell held is kept, for CLR: the last thing undone, a store or a roll (one level).
 void Ceremony::store_scene(int n) {
     if (n == cue_scene_) drop_cue();   // what waits is no longer what is stored
@@ -131,7 +144,7 @@ void Ceremony::service_drift() {
     uint32_t can = 0;
     for (int t = 0; t < kTracks; t++) any_solo = any_solo || engine_.track[t].solo;
     for (int t = 0; t < kTracks; t++)
-        if (any_solo ? engine_.track[t].solo : !engine_.track[t].mute) can |= 1u << t;
+        if ((any_solo ? engine_.track[t].solo : !engine_.track[t].mute) && !(locks() >> t & 1)) can |= 1u << t;
         else if (drift_.going(t) >= 0) drop_seep(t);
     const int drift = engine_.global[kSceneDrift];
     if (!drift) drop_seeps();
