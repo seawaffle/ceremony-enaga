@@ -1,5 +1,6 @@
-// The whole app, driven as a player would: keys, pads and VALUE, with a card in memory. Loading, saving and undo
-// together, where the engine's own tests don't reach. Each case runs in a fresh process (the app is one object).
+// The whole app, driven as a player would: keys, pads and VALUE, with a card in memory. Loading, saving, scenes and
+// undo together, where the engine's own tests don't reach. Each case runs in a fresh process (the app is one
+// object), and looks only at what the app leaves on the card: the autosave its stop() writes, and saved projects.
 #include <enaga/testing.hpp>
 
 #include <sys/wait.h>
@@ -22,10 +23,12 @@ using namespace ceremony;
 
 namespace {
 
-const char *const kData = "/ENAGA/DATA/TEST";
+const std::string kData = "/ENAGA/DATA/TEST";
 const enaga_app_t *g_app = nullptr;
 uint32_t g_ms = 0;
 bool g_hold = false;                         // the card's background requests wait (a slow card, mid-load)
+
+// ---- Driving the app
 
 void event(uint16_t type, uint16_t id, int32_t value) {
     enaga_event_t e{type, id, value, g_ms};
@@ -43,10 +46,19 @@ void pump(int passes = 4) {
     }
 }
 void key(int k) { event(ENAGA_EVENT_KEY, uint16_t(k), 1); pump(1); event(ENAGA_EVENT_KEY, uint16_t(k), 0); pump(1); }
+void with_f1(int k) {
+    event(ENAGA_EVENT_KEY, ENAGA_KEY_F1, 1); pump(1);
+    key(k);
+    event(ENAGA_EVENT_KEY, ENAGA_KEY_F1, 0); pump(1);
+}
 void value(int detents) { event(ENAGA_EVENT_ENCODER, 4, detents); pump(1); }
 void pad(int p) { event(ENAGA_EVENT_PAD_PRESS, uint16_t(p), 100); pump(1); event(ENAGA_EVENT_PAD_RELEASE, uint16_t(p), 0); pump(1); }
+int step(int scene) { return ENAGA_KEY_STEP1 + scene - 1; }
+// F1 + OK on OVERVIEW: every track rolled (on SAMPLE or PROJECT, OK opens a browser or the file menu instead).
+void roll_tracks() { key(ENAGA_KEY_F2); with_f1(ENAGA_KEY_OK); }
 
-// PROJECT, OK: the file menu (LOAD SAMPLE, LOAD PROJECT, SAVE PROJECT, SAVE PROJECT AS, BENCH), then entry `item`.
+// PROJECT, OK: the file menu, then entry `item`.
+enum { kLoadSample, kLoadProject, kSaveProject, kSaveProjectAs };
 void file_menu(int item) {
     key(ENAGA_KEY_F3);
     key(ENAGA_KEY_OK);
@@ -60,7 +72,16 @@ void choose(int index, bool confirm) {
     key(ENAGA_KEY_OK);
     if (confirm) key(ENAGA_KEY_OK);
 }
-void load_sample(int index, bool confirm) { file_menu(0); choose(index, confirm); pump(40); }
+// /SAMPLES lists A.WAV, B.WAV, BAD.WAV.
+enum { kA, kB, kBad };
+void load_sample(int index, bool confirm) { file_menu(kLoadSample); choose(index, confirm); pump(40); }
+// The data folder lists JUNK.CMY, P.CMY, then PROJECT1.CMY once saved, then Q.CMY.
+enum { kJunk, kP, kProject1, kQ };
+void load_project(int index) { file_menu(kLoadProject); choose(index, true); pump(60); }
+// SAVE PROJECT AS, keeping the name offered (PROJECT1, with none yet).
+void save_as() { file_menu(kSaveProjectAs); key(ENAGA_KEY_OK); pump(); }
+
+// ---- The card
 
 std::vector<uint8_t> wav(float hz) {          // half a second of a sine, 16-bit mono, 48 kHz
     const uint32_t frames = 24000, bytes = frames * 2;
@@ -74,111 +95,309 @@ std::vector<uint8_t> wav(float hz) {          // half a second of a sine, 16-bit
     return w;
 }
 
-// P.CMY: B.WAV at 77 BPM, every track as a new project's.
-Project *g_project = new Project;
-void put_project() {
-    Project &p = *g_project;
-    std::strcpy(p.sample_path, "/SAMPLES/B.WAV");
-    for (int g = 0; g < kGlobalParamCount; g++) p.global[g] = int16_t(kGlobalParams[g].initial);
-    p.global[kBpm] = 77;
-    p.current.defaults();
-    for (Snapshot &s : p.scenes) s.defaults();
-    p.active_scene = -1;
+// A project of `sample` at `bpm`: every track as a new project's, and scene 2 stored as they are.
+Project *make_project(const char *sample, int bpm) {
+    Project *p = new Project;
+    std::strcpy(p->sample_path, sample);
+    for (int g = 0; g < kGlobalParamCount; g++) p->global[g] = int16_t(kGlobalParams[g].initial);
+    p->global[kBpm] = int16_t(bpm);
+    p->current.defaults();
+    for (Snapshot &s : p->scenes) s.defaults();
+    p->scenes[1] = p->current;
+    p->scenes[1].used = true;
+    p->active_scene = -1;
+    return p;
+}
+void put_project(const std::string &path, const Project &p) {
     static uint8_t bytes[Project::kMaxBytes];
     const uint32_t n = p.write(bytes, sizeof bytes);
-    card_file(std::string(kData) + "/P.CMY", std::vector<uint8_t>(bytes, bytes + n));
+    card_file(path, std::vector<uint8_t>(bytes, bytes + n));
 }
-
 bool read_project(const std::string &path, Project &out) {
     auto bytes = card_contents(path);
     return bytes && out.read(bytes->data(), uint32_t(bytes->size()));
 }
 
-void start() {
+Project *g_p = make_project("/SAMPLES/B.WAV", 77);        // P.CMY
+Project *g_q = make_project("/SAMPLES/GONE.WAV", 55);     // Q.CMY: its sample isn't on the card
+
+bool same_track(const TrackSnapshot &x, const TrackSnapshot &y) {
+    return !std::memcmp(x.values, y.values, sizeof x.values) && !std::memcmp(x.mods, y.mods, sizeof x.mods)
+           && !std::memcmp(x.route, y.route, sizeof x.route) && !std::memcmp(x.depth, y.depth, sizeof x.depth)
+           && x.segment_start == y.segment_start && x.segment_end == y.segment_end && x.mute == y.mute && x.solo == y.solo;
+}
+bool same_snapshot(const Snapshot &a, const Snapshot &b) {
+    if (a.used != b.used) return false;
+    for (int t = 0; t < kTracks; t++) if (!same_track(a.tracks[t], b.tracks[t])) return false;
+    return true;
+}
+// Only what a player set: two different projects' values differ somewhere in here.
+bool same_values(const Snapshot &a, const Snapshot &b) {
+    for (int t = 0; t < kTracks; t++)
+        if (std::memcmp(a.tracks[t].values, b.tracks[t].values, sizeof a.tracks[t].values)) return false;
+    return true;
+}
+
+// ---- Cases
+
+void start(const std::function<void()> &before_init) {
     insert_card();
     card_file("/SAMPLES/A.WAV", wav(220));
     card_file("/SAMPLES/B.WAV", wav(330));
     card_file("/SAMPLES/BAD.WAV", std::vector<uint8_t>(400, 0x5A));   // not a WAV
-    put_project();
+    put_project(kData + "/P.CMY", *g_p);
+    put_project(kData + "/Q.CMY", *g_q);
+    card_file(kData + "/JUNK.CMY", std::vector<uint8_t>(300, 0x33));   // not a project
+    if (before_init) before_init();
     g_app = enaga_app_main();
     if (g_app->init(g_app->context) != 0) std::puts("FAIL init");
     pump(10);
 }
-void finish() { g_app->stop(g_app->context); }
+// Stops the app (it autosaves) and reads the autosave; false if there is none.
+bool finish(Project &autosave) {
+    g_app->stop(g_app->context);
+    return read_project(kData + "/AUTOSAVE.CMY", autosave);
+}
 
-// Runs `body` in a child, so each case starts from a fresh app; true if it passed.
-bool isolated(const char *name, const std::function<int()> &body) {
+int g_failed = 0, g_cases = 0;
+// Runs `body` in a child, so each case starts from a fresh app.
+void isolated(const char *name, const std::function<int(Checks &)> &body,
+              const std::function<void()> &before_init = nullptr) {
     std::fflush(stdout);
     const pid_t pid = fork();
-    if (pid == 0) { start(); std::_Exit(body()); }
+    if (pid == 0) {
+        start(before_init);
+        Checks c;
+        const int r = body(c);
+        std::fflush(stdout);
+        std::_Exit(r ? r : c.finish());
+    }
     int status = 0;
     waitpid(pid, &status, 0);
     const bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
     std::printf("%s %s\n", ok ? "ok:  " : "FAIL:", name);
-    return ok;
+    g_cases++;
+    g_failed += !ok;
 }
 
 }  // namespace
 
 int main() {
-    Checks checks;
+    // ---- Loading and saving
 
-    // /SAMPLES lists A.WAV, B.WAV, BAD.WAV; the data folder P.CMY.
-    checks.check("a save while a project loads keeps the project coming in, and the file it came from", isolated(
-        "save during a project load", [] {
-            Checks c;
-            load_sample(0, false);                   // A.WAV
-            file_menu(1);
-            g_hold = true;                           // the card slow: B.WAV is still loading while
-            choose(0, true);                         // LOAD PROJECT P
-            file_menu(2);                            // SAVE PROJECT (asks for a name if it has none)
-            key(ENAGA_KEY_OK);
-            g_hold = false;
-            pump(60);                                // B.WAV loads; the project comes in
-            finish();
-            Project saved, p;
-            c.check("autosave read", read_project(std::string(kData) + "/AUTOSAVE.CMY", saved));
-            c.check("the project's BPM came in", saved.global[kBpm] == 77);
-            c.check("with its own sample", !std::strcmp(saved.sample_path, "/SAMPLES/B.WAV"));
-            c.check("P.CMY read", read_project(std::string(kData) + "/P.CMY", p));
-            c.check("P.CMY as it was", p.global[kBpm] == 77 && !std::strcmp(p.sample_path, "/SAMPLES/B.WAV"));
-            return c.finish();
-        }));
+    isolated("a project saved comes back whole, after another sample", [](Checks &c) {
+        load_sample(kA, false);
+        roll_tracks();
+        with_f1(step(3));                        // stored in scene 3
+        roll_tracks();                           // and rolled again, so the current state isn't scene 3's
+        save_as();                               // PROJECT1.CMY
+        Project saved;
+        c.check("PROJECT1.CMY written", read_project(kData + "/PROJECT1.CMY", saved));
+        load_sample(kB, true);                   // something else entirely
+        load_project(kProject1);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("its sample", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("its project settings", !std::memcmp(now.global, saved.global, sizeof now.global));
+        c.check("its tracks", same_snapshot(now.current, saved.current));
+        bool scenes = true;
+        for (int i = 0; i < kScenes; i++) scenes = scenes && same_snapshot(now.scenes[i], saved.scenes[i]);
+        c.check("its scenes", scenes);
+        c.check("scene 3 stored, the others empty", saved.scenes[2].used && !saved.scenes[0].used);
+        c.check("scene 3 active", now.active_scene == 2 && saved.active_scene == 2);
+        return 0;
+    });
 
-    checks.check("a WAV that fails to load leaves the project's sample as it was", isolated(
-        "a bad WAV", [] {
-            Checks c;
-            load_sample(0, false);                   // A.WAV
-            load_sample(2, true);                    // BAD.WAV: fails, A plays on
-            finish();
-            Project saved;
-            c.check("autosave read", read_project(std::string(kData) + "/AUTOSAVE.CMY", saved));
-            c.check("still A.WAV", !std::strcmp(saved.sample_path, "/SAMPLES/A.WAV"));
-            return c.finish();
-        }));
+    isolated("a save while a project loads keeps the project coming in, and the file it came from", [](Checks &c) {
+        load_sample(kA, false);
+        file_menu(kLoadProject);
+        g_hold = true;                           // the card slow: B.WAV is still loading while
+        choose(kP, true);                        // LOAD PROJECT P
+        file_menu(kSaveProject);                 // SAVE PROJECT (asks for a name if it has none)
+        key(ENAGA_KEY_OK);
+        g_hold = false;
+        pump(60);                                // B.WAV loads; the project comes in
+        Project now, p;
+        c.check("autosave", finish(now));
+        c.check("the project's BPM came in", now.global[kBpm] == 77);
+        c.check("with its own sample", !std::strcmp(now.sample_path, "/SAMPLES/B.WAV"));
+        c.check("P.CMY read", read_project(kData + "/P.CMY", p));
+        c.check("P.CMY as it was", p.global[kBpm] == 77 && !std::strcmp(p.sample_path, "/SAMPLES/B.WAV"));
+        return 0;
+    });
 
-    checks.check("CLR after a project loads doesn't put back a roll made before it", isolated(
-        "undo across a project load", [] {
-            Checks c;
-            load_sample(0, false);                   // A.WAV
-            pad(1);                                  // PLAY
-            event(ENAGA_EVENT_KEY, ENAGA_KEY_F1, 1); pump(1);
-            key(ENAGA_KEY_CLR);                      // F1 + CLR: PLAY's knobs rolled
-            event(ENAGA_EVENT_KEY, ENAGA_KEY_F1, 0); pump(1);
-            file_menu(1); choose(0, true);           // LOAD PROJECT P
-            pump(60);
-            pad(1);
-            key(ENAGA_KEY_CLR);                      // CLR: nothing to undo
-            finish();
-            Project saved;
-            c.check("autosave read", read_project(std::string(kData) + "/AUTOSAVE.CMY", saved));
-            bool same = true;
-            for (int t = 0; t < kTracks; t++)
-                same = same && !std::memcmp(saved.current.tracks[t].values, g_project->current.tracks[t].values,
-                                            sizeof saved.current.tracks[t].values);
-            c.check("every track as the project has it", same);
-            return c.finish();
-        }));
+    isolated("a WAV that fails to load leaves the project's sample as it was", [](Checks &c) {
+        load_sample(kA, false);
+        load_sample(kBad, true);                 // fails; A plays on
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("still A.WAV", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        return 0;
+    });
 
-    return checks.finish();
+    isolated("a project whose sample is missing changes nothing", [](Checks &c) {
+        load_sample(kA, false);
+        load_project(kQ);                        // GONE.WAV
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("still A.WAV", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("not Q's BPM", now.global[kBpm] != 55);
+        return 0;
+    });
+
+    isolated("KEEP in the dialog changes nothing", [](Checks &c) {
+        load_sample(kA, false);
+        file_menu(kLoadProject);
+        value(kP);
+        key(ENAGA_KEY_OK);                       // LOAD THIS PROJECT?
+        key(ENAGA_KEY_CLR);                      // KEEP
+        pump(60);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("still A.WAV", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("not P's BPM", now.global[kBpm] != 77);
+        return 0;
+    });
+
+    isolated("a file that isn't a project changes nothing", [](Checks &c) {
+        load_sample(kA, false);
+        save_as();                               // PROJECT1.CMY: the state before
+        load_project(kJunk);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("still A.WAV", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("the tracks as they were", same_snapshot(now.current, before.current));
+        return 0;
+    });
+
+    isolated("the card failing while a sample loads leaves the old one", [](Checks &c) {
+        load_sample(kA, false);
+        save_as();                               // PROJECT1.CMY: the state before
+        file_menu(kLoadSample);
+        g_hold = true;
+        choose(kB, true);                        // B.WAV starts loading
+        fail_card(ENAGA_FILE_CARD_ERROR);
+        g_hold = false;
+        pump(40);                                // its reads fail
+        fail_card(0);
+        pump(4);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("still A.WAV", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("the tracks as they were", same_snapshot(now.current, before.current));
+        return 0;
+    });
+
+    isolated("the autosave comes back at start", [](Checks &c) {
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("its sample", !std::strcmp(now.sample_path, "/SAMPLES/A.WAV"));
+        c.check("its BPM", now.global[kBpm] == 66);
+        c.check("its scene 2", now.scenes[1].used && !now.scenes[0].used);
+        return 0;
+    }, [] {
+        Project *a = make_project("/SAMPLES/A.WAV", 66);
+        put_project(kData + "/AUTOSAVE.CMY", *a);
+        delete a;
+    });
+
+    isolated("with no sample there is no autosave", [](Checks &c) {
+        Project now;
+        c.check("none written", !finish(now));
+        return 0;
+    });
+
+    // ---- Scenes
+
+    isolated("a new sample clears the scenes", [](Checks &c) {
+        load_sample(kA, false);
+        with_f1(step(1));
+        with_f1(step(5));
+        load_sample(kB, true);
+        Project now;
+        c.check("autosave", finish(now));
+        bool empty = true;
+        for (const Snapshot &s : now.scenes) empty = empty && !s.used;
+        c.check("all sixteen empty", empty);
+        c.check("none active", now.active_scene == -1);
+        return 0;
+    });
+
+    isolated("a scene stored, undone, and stored and recalled", [](Checks &c) {
+        load_sample(kA, false);
+        with_f1(step(2));
+        key(ENAGA_KEY_CLR);                      // undone: scene 2 empty again
+        with_f1(step(4));                        // stored in 4
+        roll_tracks();
+        Project rolled;
+        save_as();                               // over PROJECT1 (its own name): the rolled state
+        c.check("rolled saved", read_project(kData + "/PROJECT1.CMY", rolled));
+        key(step(4));                            // and scene 4 recalled (quantize is off at first)
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("scene 2 empty", !now.scenes[1].used);
+        c.check("scene 4 stored", now.scenes[3].used);
+        c.check("the roll changed them", !same_values(rolled.current, rolled.scenes[3]));
+        c.check("the tracks are scene 4's", same_values(now.current, rolled.scenes[3]));
+        c.check("scene 4 active", now.active_scene == 3);
+        return 0;
+    });
+
+    // ---- Undo
+
+    isolated("CLR after a project loads doesn't put back a roll made before it", [](Checks &c) {
+        load_sample(kA, false);
+        pad(1);                                  // PLAY
+        with_f1(ENAGA_KEY_CLR);                  // PLAY's knobs rolled
+        load_project(kP);
+        pad(1);
+        key(ENAGA_KEY_CLR);                      // CLR: nothing to undo
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("every track as the project has it", same_values(now.current, g_p->current));
+        return 0;
+    });
+
+    isolated("CLR after a project loads doesn't undo a scene stored before it", [](Checks &c) {
+        load_sample(kA, false);
+        with_f1(step(2));                        // stored over an empty cell
+        load_project(kP);                        // whose scene 2 is stored
+        key(ENAGA_KEY_CLR);                      // CLR: nothing to undo
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("P's scene 2 kept", now.scenes[1].used && same_values(now.scenes[1], g_p->scenes[1]));
+        return 0;
+    });
+
+    isolated("F1 + CLR on OVERVIEW rolls every track", [](Checks &c) {
+        load_sample(kA, false);
+        save_as();                               // PROJECT1.CMY: the state before
+        key(ENAGA_KEY_F2);                       // OVERVIEW
+        with_f1(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        int changed = 0;
+        for (int t = 0; t < kTracks; t++) changed += !same_track(now.current.tracks[t], before.current.tracks[t]);
+        c.check("all eight tracks changed", changed == kTracks);
+        return 0;
+    });
+
+    isolated("and CLR puts them back as they were", [](Checks &c) {
+        load_sample(kA, false);
+        save_as();                               // PROJECT1.CMY: the state before
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_CLR);
+        key(ENAGA_KEY_CLR);                      // undone
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("every track as before", same_snapshot(now.current, before.current));
+        return 0;
+    });
+
+    std::printf("%d of %d cases passed\n", g_cases - g_failed, g_cases);
+    return g_failed ? 1 : 0;
 }
