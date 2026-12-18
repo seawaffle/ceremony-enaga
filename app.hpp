@@ -209,6 +209,10 @@ private:
     void undo_roll();
     void roll_all();
     void undo_roll_all();
+    // OK (one track) and F1 + OK (all eight): a new segment, MODE and DIVISION; CLR puts those three back.
+    void roll_segments(bool all);
+    void undo_segments();
+    struct SegmentBefore { int16_t mode, division; uint32_t start, end; };
 
     // ---------------------------------------------------------------- tracks  (app.cpp)
 
@@ -424,6 +428,8 @@ private:
     Snapshot before_roll_;       // every track as it was before roll_all(),
     uint32_t roll_all_tracks_ = 0;   // and a bit for each that CLR would put back; 0: that wasn't the last roll
     PerlinGrid roll_grid_;       // roll_all()'s, to choose the patterns from
+    SegmentBefore segment_before_[kTracks];   // each track's segment, MODE and DIVISION before OK or F1 + OK,
+    uint32_t segment_tracks_ = 0;             // and a bit for each that CLR would put back; 0: that wasn't the last roll
     Snapshot before_store_;      // the cell the last F1 + STEP wrote over, as it was,
     int stored_scene_ = -1;      // and which (-1: storing wasn't the last thing CLR would undo)
     int active_before_store_ = -1;

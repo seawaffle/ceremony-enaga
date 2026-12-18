@@ -49,7 +49,7 @@ store it as a scene, and roll again.
 | SELECT left / right | The next four parameters, where a screen has more | |
 | VALUE, or LEFT / RIGHT | The previous / next track (on MOD, LEFT / RIGHT pick the modulator; on the visualizer, VALUE turns [LATHE](#visualizer)) | |
 | OK | Re-rolls the track (on PROJECT and SAMPLE: files) | Re-rolls all eight |
-| CLR | Undoes the last F1 + CLR or F1 + STEP | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
+| CLR | Undoes the last roll (OK, F1 + OK, F1 + CLR) or F1 + STEP | Rolls the four knobs on screen; on OVERVIEW, everything on all eight tracks |
 
 On [MIXER](#mixer) the lower pads mute, and solo with F1.
 
@@ -90,13 +90,16 @@ division.
 | F1 + OK | The same, for all eight tracks |
 | F1 + CLR | The four knobs on screen, each to anywhere in its range |
 | F1 + CLR on OVERVIEW | Everything on all eight tracks: what F1 + OK does, and their sound, patterns and modulators |
-| CLR | Puts back what the last F1 + CLR changed (one step back; after storing a scene, it undoes that instead) |
+| CLR | Puts back what the last of these changed (one step back; after storing a scene, it undoes that instead) |
 
 On **OVERVIEW**, F1 + CLR gives you eight new tracks. Its dice are loaded: each track starts plain and picks up an oddity
 or two, so they don't all come out filtered, crushed and drenched. Now and then a modulator comes up plucked by another
 track's hits (TRIG, FROM a sequence that isn't muted): about one in five of those that move something. Levels, mutes and solos stay as they are, and so does
 everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings the old tracks back, segments too, until
 you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
+
+After OK or F1 + OK, CLR puts back only the segments, drone or sequence and divisions: a knob you turned since stays
+where you left it.
 
 On the other screens, F1 + CLR leaves some things alone: levels, MASTER, the delay and reverb returns, BPM, TUNE, a modulator's TYPE and SYNC, DRIFT and
 STRAY, CREEP and a modulator's depth on it, and the project's settings. On a modulator's depths, each comes up 0 half the time.

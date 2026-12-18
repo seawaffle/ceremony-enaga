@@ -147,6 +147,7 @@ void Ceremony::sample_loaded() {
     drop_cue();                           // a scene of the old sample's
     drop_seeps();
     roll_all_tracks_ = 0;
+    segment_tracks_ = 0;
     roll_count_ = 0;                      // a page's roll undone now would put the old values on the new
     Sample s = loader_.take();
     old_sample_ = sample_.data;           // freed once the engine has let go of it

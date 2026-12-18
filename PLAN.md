@@ -416,7 +416,24 @@ On the emulator a restart from the top with eight HALOs went from +10.0 to +4.2 
 38.2 %); on the unit the peak went to 82.9 %. What is left is mostly the first block (about 3 points of work on the
 emulator), most likely cold caches on the unit.
 
-Still to build: nothing agreed.
+Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18. Agreed, in this order:
+1. Undo for every roll: CLR also takes back OK and F1 + OK. DONE: only the segments, MODEs and DIVISIONs come back
+   (segment_before_, segment_tracks_ in app_roll.cpp), one level like the others; a scene store or recall, a load,
+   or a track drifting elsewhere drops it. Notices "REROLLED  CLR: UNDO" / "8 REROLLED  CLR: UNDO" (21 characters
+   fit). test_app: four cases.
+2. Takes that start in the past: F1 + F4 as now, but the take begins N whole bars back (off / 4 / 8 / 16, a setting,
+   not in the project; a fixed buffer of about 64 s, as many whole bars as fit). With it, PROJECT status, on the
+   PROJECT page only: a mark for unsaved changes, the recording time left on the card (keep it uncluttered).
+3. FILTER: BODY on knob D (saturation between the two stages, 0 = as now) for LP, HP and BP; D per type for the new
+   ones: LPG (D: DECAY), then NOTCH (D: WIDTH). Appended to TYPE.
+4. BOUNCE insert (GAP, GRAVITY): one train per track at a time, attacks while it bounces pass dry; short trains.
+5. MUTATE on OVERVIEW knob D, with track locks.
+6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX (today: the type alone).
+7. Insert refinements: CHIME strikes vary, DUST in clusters, TONE breathing in its window, VOWEL's formants lagging.
+Later, not soon: rhythmic digital errors. Not wanted (user): CREEP capture, gradual scene recall, sample
+substitution, scene editing, COMB, DUAL, roll marks, preview controls; the review's other inserts and visual modes.
+
+Still to build: the list above, from 2.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
 undoes whichever came last, a store or a roll: a store forgets the roll's undo and a roll the store's; a new sample or a

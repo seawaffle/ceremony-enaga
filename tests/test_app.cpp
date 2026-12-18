@@ -398,6 +398,74 @@ int main() {
         return 0;
     });
 
+    // OK and F1 + OK: a segment, MODE and DIVISION each; CLR puts those back and nothing else.
+    auto same_segment = [](const TrackSnapshot &a, const TrackSnapshot &b) {
+        return a.segment_start == b.segment_start && a.segment_end == b.segment_end &&
+               a.values[kMode] == b.values[kMode] && a.values[kDivision] == b.values[kDivision];
+    };
+
+    isolated("F1 + OK rolls every track's segment", [&](Checks &c) {
+        load_sample(kA, false);
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_OK);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        int changed = 0;
+        for (int t = 0; t < kTracks; t++) changed += !same_segment(now.current.tracks[t], before.current.tracks[t]);
+        c.check("all eight segments changed", changed == kTracks);
+        return 0;
+    });
+
+    isolated("and CLR puts every track back", [](Checks &c) {
+        load_sample(kA, false);
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_OK);
+        key(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("every track as before", same_snapshot(now.current, before.current));
+        return 0;
+    });
+
+    isolated("CLR after OK puts back that track's segment, not a knob turned since", [&](Checks &c) {
+        load_sample(kA, false);
+        save_as();
+        key(ENAGA_KEY_F2);
+        key(ENAGA_KEY_OK);                       // track 1 rolled
+        key(ENAGA_KEY_F6);                       // FX: the delay's first knob turned
+        event(ENAGA_EVENT_ENCODER, 0, 7);
+        pump(1);
+        key(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("every track as before", same_snapshot(now.current, before.current));
+        c.check("the turn kept", std::memcmp(now.global, before.global, sizeof now.global) != 0);
+        return 0;
+    });
+
+    isolated("a scene stored after F1 + OK takes CLR's undo", [&](Checks &c) {
+        load_sample(kA, false);
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_OK);
+        with_f1(step(2));
+        key(ENAGA_KEY_CLR);                      // the store undone, not the roll
+        key(ENAGA_KEY_CLR);                      // and nothing more
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("scene 2 empty again", !now.scenes[1].used);
+        int changed = 0;
+        for (int t = 0; t < kTracks; t++) changed += !same_segment(now.current.tracks[t], before.current.tracks[t]);
+        c.check("the tracks still rolled", changed == kTracks);
+        return 0;
+    });
+
     std::printf("%d of %d cases passed\n", g_cases - g_failed, g_cases);
     return g_failed ? 1 : 0;
 }

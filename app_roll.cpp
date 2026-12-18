@@ -1,4 +1,4 @@
-// ceremony: rolling what is on screen (F1 + CLR), all tracks at once, and CLR's undo.
+// ceremony: rolling what is on screen (F1 + CLR), all tracks at once, segments (OK), and CLR's undo.
 #include "app.hpp"
 
 void Ceremony::roll_page() {
@@ -7,6 +7,7 @@ void Ceremony::roll_page() {
     if (page == &knobs_ || page == &mod_page_) touch(track_);
     roll_count_ = 0;
     roll_all_tracks_ = 0;
+    segment_tracks_ = 0;
     stored_scene_ = -1;
     const int first = page->group() * 4, count = page_param_count(*page);
     for (int i = first; i < first + 4 && i < count; i++) {
@@ -65,6 +66,7 @@ bool Ceremony::roll_target(int i, RollEntry &e) {
 void Ceremony::undo_roll() {
     if (stored_scene_ >= 0) { undo_store(); return; }
     if (roll_all_tracks_) { undo_roll_all(); return; }
+    if (segment_tracks_) { undo_segments(); return; }
     for (int k = 0; k < roll_count_; k++) if (roll_[k].kind != RollKind::global) touch(roll_[k].track);
     if (!roll_count_) { notice_.show("NOTHING TO UNDO"); return; }
     for (int k = roll_count_ - 1; k >= 0; k--) {
@@ -91,6 +93,7 @@ void Ceremony::roll_all() {
     drop_seeps();
     drift_.release();
     roll_count_ = 0;
+    segment_tracks_ = 0;
     stored_scene_ = -1;
     before_roll_.capture(engine_);
     roll_all_tracks_ = (1u << kTracks) - 1;
@@ -132,6 +135,52 @@ void Ceremony::undo_roll_all() {
     }
     roll_all_tracks_ = 0;
     apply_snapshot(next);
+    refresh_page();
+    notice_.show("UNDONE");
+}
+
+// OK: the selected track's segment, MODE and DIVISION rolled (it stays put for a while, as when worked on by hand);
+// F1 + OK: every track's, and DRIFT lets go of them all. What they were is kept for CLR.
+void Ceremony::roll_segments(bool all) {
+    if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
+    if (all) {
+        drop_seeps();
+        drift_.release();   // all of it new: nothing of anyone's to keep
+    } else {
+        touch(track_);
+    }
+    roll_count_ = 0;
+    roll_all_tracks_ = 0;
+    stored_scene_ = -1;
+    segment_tracks_ = all ? (1u << kTracks) - 1 : 1u << track_;
+    for (int t = 0; t < kTracks; t++) {
+        if (!(segment_tracks_ >> t & 1)) continue;
+        const TrackShared &sh = engine_.track[t];
+        segment_before_[t] = SegmentBefore{sh.values[kMode], sh.values[kDivision], sh.segment_start, sh.segment_end};
+        randomize(t);
+    }
+    refresh_page();
+    notice_.show(all ? "8 REROLLED  CLR: UNDO" : "REROLLED  CLR: UNDO");
+}
+
+// The segments, MODEs and DIVISIONs back, but for tracks that have drifted elsewhere since; everything else, turned
+// since or not, stays as it is.
+void Ceremony::undo_segments() {
+    if (segment_tracks_ == (1u << kTracks) - 1) {   // as F1 + OK left them (a track crossing now drops its bit)
+        drop_seeps();
+        drift_.release();
+    } else {
+        for (int t = 0; t < kTracks; t++) if (segment_tracks_ >> t & 1) touch(t);
+    }
+    for (int t = 0; t < kTracks; t++) {
+        if (!(segment_tracks_ >> t & 1)) continue;
+        const SegmentBefore &b = segment_before_[t];
+        TrackShared &sh = engine_.track[t];
+        sh.values[kMode] = b.mode;
+        sh.values[kDivision] = b.division;
+        set_segment(t, b.start, b.end);
+    }
+    segment_tracks_ = 0;
     refresh_page();
     notice_.show("UNDONE");
 }

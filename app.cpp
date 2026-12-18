@@ -182,14 +182,7 @@ void Ceremony::on_key(int key, bool down) {
     case ENAGA_KEY_OK:
         if (page_ == kProject) { open_file_menu(); return; }
         if (page_ == kSample) { open_sample_browser(); return; }
-        if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
-        if (func_) {
-            drop_seeps();
-            drift_.release();   // all of it new: nothing of anyone's to keep
-            for (int t = 0; t < kTracks; t++) randomize(t);
-            notice_.show("ALL TRACKS RANDOMIZED");
-        } else { touch(track_); randomize(track_); notice_.show("TRACK RANDOMIZED"); }
-        refresh_page();
+        roll_segments(func_);
         return;
     case ENAGA_KEY_LEFT:
     case ENAGA_KEY_RIGHT:

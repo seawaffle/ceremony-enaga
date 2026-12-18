@@ -24,6 +24,7 @@ void Ceremony::store_scene(int n) {
     active_before_store_ = active_scene_;
     roll_count_ = 0;
     roll_all_tracks_ = 0;
+    segment_tracks_ = 0;
     scenes_[n].capture(engine_);
     active_scene_ = n;
     notice_.show(Line("STORED ").number(n + 1).add("  CLR: UNDO"));
@@ -58,6 +59,7 @@ void Ceremony::recall_scene(int n) {
 void Ceremony::scene_recalled(int n) {
     active_scene_ = n;
     roll_all_tracks_ = 0;                // CLR would take the scene away again
+    segment_tracks_ = 0;
     drift_.settle(n);
     scene_ms_ = now_ ? now_ : 1;
     refresh_page();
@@ -180,6 +182,7 @@ void Ceremony::seep_taken(int t) {
     for (int k = 0; k < roll_count_; k++)   // CLR would put the old track's values on the new one
         if (roll_[k].kind != RollKind::global && roll_[k].track == t) { roll_count_ = 0; break; }
     roll_all_tracks_ &= ~(1u << t);
+    segment_tracks_ &= ~(1u << t);
     if (t == track_ || page_ == kMixer) refresh_page();
 }
 
