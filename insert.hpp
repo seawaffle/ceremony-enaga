@@ -68,7 +68,7 @@ private:
     bool first_ = false;                      // the crossfade is from silence
     float caught_ = 0;                        // how loud it was
     RingHead heads_[2], old_heads_[2];
-    // HALO: its lines are TONE's rings' memory, as floats (one type at a time)
+    // HALO: its lines are TONE's rings' memory, as 16-bit small floats (one type at a time)
     uint32_t halo_at_ = 0, halo_fill_ = 0;   // frames written since reset, up to the longest line
     float halo_lp_[2] = {};
     // VOWEL

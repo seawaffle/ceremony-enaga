@@ -629,10 +629,44 @@ void cer_settings(const int16_t *restrict values, const int8_t *restrict route, 
     }
 }
 
-void cer_line_read(const float *restrict line, uint32_t mask, uint32_t at, uint32_t back, float *restrict out, int n) {
-    for (int i = 0; i < n; i++) out[i] = line[(at + (uint32_t)i - back) & mask];
+/* HALO's 16-bit samples: a small float, its sign, 5 bits of exponent and 10 of mantissa, for magnitudes from 2^-28
+ * (-168 dB) up to just under 4. Its error follows the signal (2^-10 of it at most, -60 dB, inside the tail's own
+ * diffuse sound), so a quiet tail keeps fading where a 16-bit integer's fixed step would turn it to hiss or cut it off.
+ * The mantissa is cut toward zero, never rounded up, and what is under 2^-28 is silence: in a loop that feeds back,
+ * every tail dies out instead of circulating as its last few steps. The float's own bits, moved: the exponent
+ * rebased from 99 (2^-28), the mantissa's top 10 bits. */
+static inline uint16_t cer_to16(float v) {
+    union { float f; uint32_t u; } x;
+    x.f = v;
+    const uint32_t sign = (x.u >> 16) & 0x8000u, e = (x.u >> 23) & 0xFFu;
+    if (e < 99u) return 0;                                    /* under 2^-28: silence (signed zero, both 0) */
+    if (e > 129u) return (uint16_t)(sign | 0x7FFFu);          /* 4 and over: held just under */
+    return (uint16_t)(sign | ((e - 99u) << 10) | ((x.u >> 13) & 0x3FFu));
+}
+static inline float cer_from16(uint16_t c) {
+    union { float f; uint32_t u; } x;
+    const uint32_t m = c & 0x7FFFu;
+    x.u = m ? ((uint32_t)(c & 0x8000u) << 16) | ((m >> 10) + 99u) << 23 | (m & 0x3FFu) << 13 : 0u;
+    return x.f;
 }
 
-void cer_line_write(float *restrict line, uint32_t mask, uint32_t at, const float *restrict in, int n) {
-    for (int i = 0; i < n; i++) line[(at + (uint32_t)i) & mask] = in[i];
+void cer_line_read16(const uint16_t *restrict line, uint32_t mask, uint32_t at, uint32_t back, float *restrict out,
+                     int n) {
+    for (int i = 0; i < n; i++) out[i] = cer_from16(line[(at + (uint32_t)i - back) & mask]);
+}
+
+void cer_line_write16(uint16_t *restrict line, uint32_t mask, uint32_t at, const float *restrict in, int n) {
+    for (int i = 0; i < n; i++) line[(at + (uint32_t)i) & mask] = cer_to16(in[i]);
+}
+
+void cer_allpass16(uint16_t *restrict buf, uint32_t mask, uint32_t at, uint32_t back, float g, float *restrict x,
+                   int n) {
+    float d[64];   /* read first, then written (as cer_space_allpass) */
+    if (n > 64) n = 64;
+    for (int s = 0; s < n; s++) d[s] = cer_from16(buf[(at + (uint32_t)s - back) & mask]);
+    for (int s = 0; s < n; s++) {
+        const float v = x[s] + g * d[s];
+        buf[(at + (uint32_t)s) & mask] = cer_to16(v);
+        x[s] = d[s] - g * v;
+    }
 }

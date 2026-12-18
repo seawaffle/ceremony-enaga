@@ -17,14 +17,15 @@ constexpr int kEnough = 4096;                // frames a ring needs before a win
 // and right take other lengths (primes), so the two sides blur apart. Each reads `back` frames behind where it writes:
 // at least a block, and a block short of its size.
 constexpr uint32_t kHaloSizes[5] = {256, 512, 1024, 2048, 4096};
-constexpr uint32_t kHaloSide = 256 + 512 + 1024 + 2048 + 4096;                 // floats a side: 7,936
+constexpr uint32_t kHaloSide = 256 + 512 + 1024 + 2048 + 4096;                 // samples a side: 7,936
+// The lines are 16-bit, small floats (loops.h, cer_line_read16): up to 4, as the diffusers' sums can outgrow +-1.
 constexpr uint32_t kHaloBack[2][5] = {{181, 431, 863, 1747, 3307}, {167, 443, 887, 1693, 3539}};
 // Frames once round the loop, as the tail hears it: the lines' 6,650 (the sides' mean), and the diffusers holding the
 // lows back longer than the highs (an allpass's delay at DC is (1 + g) / (1 - g) its length). Measured: the tail falls
 // as fast as BLUR says from a third of the way on (tests/test_insert.cpp).
 constexpr float kHaloLoop = 9500.0f;
 constexpr float kHaloDiffuse = 0.6f;
-static_assert(2 * kHaloSide * sizeof(float) <= 2 * 2 * Insert::kRing * sizeof(int16_t), "HALO fits in TONE's rings");
+static_assert(2 * kHaloSide * sizeof(int16_t) <= 2 * 2 * Insert::kRing * sizeof(int16_t), "HALO fits in TONE's rings");
 
 // VOWEL: the formants of U O A E I (a man's voice, Hz), and how loud the second and third are against the first.
 constexpr float kVowels[5][3] = {{300, 870, 2240}, {570, 840, 2410}, {730, 1090, 2440}, {530, 1840, 2480},
@@ -218,7 +219,7 @@ void Insert::tone(float a, float b, float mix, float *l, float *r, int n) {
 // comes out about as loud however long the blur.
 void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
     if (!rings_) return;
-    float *mem = reinterpret_cast<float *>(rings_);
+    uint16_t *mem = reinterpret_cast<uint16_t *>(rings_);
     const float fb = exp2(-9.97f * kHaloLoop * reciprocal(halo_blur_s(a) * kRate));
     const float in = enaga::dsp::sqrt(1.0f - fb * fb);
     const float coeff = 1.0f - exp2(-9.0647f * halo_soft_hz(b) * (1.0f / kRate));   // 1 - e^(-2 pi f / rate)
@@ -226,27 +227,27 @@ void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
     const uint32_t at = halo_at_;
     if (halo_fill_ < kHaloSizes[4]) {   // since reset: what this block reads that wasn't written since, zeroed first
         for (int side = 0; side < 2; side++) {
-            float *lines = mem + side * kHaloSide;
+            uint16_t *lines = mem + side * kHaloSide;
             for (int k = 0; k < 5; k++) {
                 const uint32_t back = kHaloBack[side][k], mask = kHaloSizes[k] - 1;
-                for (uint32_t i = 0; int(i) < n && back > halo_fill_ + i; i++) lines[(at + i - back) & mask] = 0.0f;
+                for (uint32_t i = 0; int(i) < n && back > halo_fill_ + i; i++) lines[(at + i - back) & mask] = 0;
                 lines += kHaloSizes[k];
             }
         }
         halo_fill_ += uint32_t(n);
     }
     for (int side = 0; side < 2; side++)
-        cer_line_read(mem + side * kHaloSide + (kHaloSide - kHaloSizes[4]), kHaloSizes[4] - 1, at, kHaloBack[side][4],
-                      tail[side], n);
+        cer_line_read16(mem + side * kHaloSide + (kHaloSide - kHaloSizes[4]), kHaloSizes[4] - 1, at, kHaloBack[side][4],
+                        tail[side], n);
     cer_echo_tone(tail[0], tail[1], n, coeff, halo_lp_);
     cer_halo_in(l, r, tail[0], tail[1], in, fb, v[0], v[1], n);
     for (int side = 0; side < 2; side++) {
-        float *lines = mem + side * kHaloSide;
+        uint16_t *lines = mem + side * kHaloSide;
         for (int k = 0; k < 4; k++) {
-            cer_space_allpass(lines, kHaloSizes[k] - 1, at, kHaloBack[side][k], kHaloDiffuse, v[side], n);
+            cer_allpass16(lines, kHaloSizes[k] - 1, at, kHaloBack[side][k], kHaloDiffuse, v[side], n);
             lines += kHaloSizes[k];
         }
-        cer_line_write(lines, kHaloSizes[4] - 1, at, v[side], n);
+        cer_line_write16(lines, kHaloSizes[4] - 1, at, v[side], n);
     }
     cer_halo_out(v[0], v[1], l, r, mix, n);
     halo_at_ = at + uint32_t(n);

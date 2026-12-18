@@ -398,6 +398,17 @@ no MAX case) ran 1.7-1.8 x the emulator's mean and 2.4 x its peak (STRES 46.4 % 
 scripts assume: everything at once might reach roughly 60 % mean and 80 % peak on a unit. Next: BENCH on the unit with
 the current build (MAX included) for this app's real ratio, and the same stack played on the unit.
 
+BENCH on the unit (2026-12-18, build 413b80d), peak / mean / p99: DEFLT 26.3 / 19.7 / 25.5, FX 29.6 / 22.2 / 28.6,
+STRES 44.1 / 31.2 / 38.7, MAX 75.2 / 62.5 / 70.9: 1.5 x the emulator's mean (DEFLT) up to 2.1 x (MAX), peaks 1.9-2.5 x,
+not the 1.33 the tools assume. MAX's gap is cache misses: eight HALOs' lines were 508 KB, twice L2.
+16-bit HALO lines (user: "go ahead", then "sounds fine" on the unit): each sample a small float, a sign, 5 bits of
+exponent (from 2^-28) and 10 of mantissa (up to just under 4), the mantissa cut toward zero so every tail dies out
+(cer_line_read16 / cer_line_write16 / cer_allpass16 in loops.ti.c; ii 4-6 against the floats' 2-3). Tried first and
+dropped: plain int16 rounded (the last steps circulate: a -83 dB floor of hiss) and truncated (long tails cut off
+near -61 dB). tests/test_insert.cpp's HALO figures match the floats' (the longest tail falls 1 dB faster). On the
+unit: MAX 69.8 / 57.0 / 63.2, STRES 41.3 / 29.8 / 35.9, DEFLT and FX unchanged; Enaga's peak since start 86.4 %
+(was 91.5); 0 overruns.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
