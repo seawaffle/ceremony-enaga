@@ -3,6 +3,7 @@
 #include <new>
 
 #include <enaga/abi.h>
+#include <enaga/string.h>
 
 namespace ceremony {
 
@@ -229,9 +230,16 @@ void Insert::halo(float a, float b, float mix, float *l, float *r, int n) {
         for (int side = 0; side < 2; side++) {
             uint16_t *lines = mem + side * kHaloSide;
             for (int k = 0; k < 5; k++) {
-                const uint32_t back = kHaloBack[side][k], mask = kHaloSizes[k] - 1;
-                for (uint32_t i = 0; int(i) < n && back > halo_fill_ + i; i++) lines[(at + i - back) & mask] = 0;
-                lines += kHaloSizes[k];
+                // The frames this block reads from behind `at` that nothing wrote since: one run, two if it wraps.
+                // (Zeroed a sample at a time with a test on each, eight HALOs starting together cost a fifth of a
+                // block on the emulator for their first 70 ms: from the top, every HALO starts again.)
+                const uint32_t back = kHaloBack[side][k], size = kHaloSizes[k];
+                const uint32_t unwritten = back > halo_fill_ ? back - halo_fill_ : 0u;
+                const uint32_t count = unwritten < uint32_t(n) ? unwritten : uint32_t(n);
+                const uint32_t from = (at - back) & (size - 1), first = count < size - from ? count : size - from;
+                memset(lines + from, 0, first * sizeof *lines);
+                memset(lines, 0, (count - first) * sizeof *lines);
+                lines += size;
             }
         }
         halo_fill_ += uint32_t(n);

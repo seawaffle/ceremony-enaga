@@ -409,6 +409,13 @@ near -61 dB). tests/test_insert.cpp's HALO figures match the floats' (the longes
 unit: MAX 69.8 / 57.0 / 63.2, STRES 41.3 / 29.8 / 35.9, DEFLT and FX unchanged; Enaga's peak since start 86.4 %
 (was 91.5); 0 overruns.
 
+The since-start peak (Enaga's AUDIO_LOAD_PEAK, 86.4 %) is BENCH's switch to MAX, timed on the unit: every HALO and all
+seven PERFORM effects start in one block, in the bar BENCH doesn't measure. HALO cleared what it reads ahead of its
+writes a sample at a time for 70 ms after each reset (every HALO at once from the top): now one or two memsets a line.
+On the emulator a restart from the top with eight HALOs went from +10.0 to +4.2 points over steady play (44.0 to
+38.2 %); on the unit the peak went to 82.9 %. What is left is mostly the first block (about 3 points of work on the
+emulator), most likely cold caches on the unit.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
