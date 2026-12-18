@@ -381,6 +381,14 @@ that fails leaves the path saved with the project alone. sample_loaded clears ro
 old project's values on the new). tests/test_app.cpp drives the whole app (keys, pads, VALUE, a card in memory, each
 case in a fork) and failed on all three before.
 
+app.cpp split (2026-12-18, user: "go ahead with splitting app.cpp", as the review suggested): mechanically, by
+section. app.hpp holds the Ceremony class (its state and every member's declaration) and the screen tables
+(namespace cer_app); the bodies are out of line, unchanged: app.cpp (lifecycle, main loop, input, perform pads, pages,
+tracks, takes), app_roll.cpp (rolls and their undo), app_scenes.cpp (scenes, DRIFT), app_bench.cpp, app_files.cpp
+(browser, preview, loading, saving), app_screens.cpp (every screen's drawing, LEDs), app_visual.cpp. 123 functions
+before and after; the 21 emulator screens match pixel for pixel but for five caught a moment apart (playheads, a
+modulator's phase). The image grew 4 KB (inlining across files no longer happens).
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,

@@ -1,0 +1,137 @@
+// ceremony: rolling what is on screen (F1 + CLR), all tracks at once, and CLR's undo.
+#include "app.hpp"
+
+void Ceremony::roll_page() {
+    ParamPage *page = current_page();
+    if (!page) return;
+    if (page == &knobs_ || page == &mod_page_) touch(track_);
+    roll_count_ = 0;
+    roll_all_tracks_ = 0;
+    stored_scene_ = -1;
+    const int first = page->group() * 4, count = page_param_count(*page);
+    for (int i = first; i < first + 4 && i < count; i++) {
+        const enaga::ui::Param &p = page_param(*page, i);
+        RollEntry e{};
+        e.track = int8_t(track_);
+        e.mod = int8_t(mod_);
+        if (!roll_target(i, e) || p.max <= p.min) continue;
+        const int step = p.step > 0 ? p.step : 1, steps = (p.max - p.min) / step;
+        int v = p.min + int(random_.next() % uint32_t(steps + 1)) * step;
+        if (e.kind == RollKind::route && (random_.next() & 1)) v = 0;
+        roll_[roll_count_++] = e;
+        if (page->set_value(i, v)) page_changed(i);
+    }
+    refresh_page();
+    notice_.show(roll_count_ ? "RANDOMIZED  CLR: UNDO" : "NOTHING TO RANDOMIZE");
+}
+
+// What knob i of the page shown drives, with its value now, in `e`; false if it isn't rolled.
+bool Ceremony::roll_target(int i, RollEntry &e) {
+    const TrackShared &sh = engine_.track[track_];
+    ParamPage *page = current_page();
+    int g = -1;
+    if (page == &knobs_) {
+        const int p = knob_map_[i];
+        if (p < 0 || p == kLevel) return false;
+        e.kind = RollKind::value; e.index = int16_t(p); e.old = sh.values[p];
+        return true;
+    }
+    if (page == &global_page_) g = global_map_[i];
+    else if (page == &mixer_page_) {
+        if (i < kTracks || i >= 2 * kTracks) return false;   // the levels, MASTER and the returns
+        e.kind = RollKind::value; e.track = int8_t(i - kTracks); e.index = kPan;
+        e.old = engine_.track[i - kTracks].values[kPan];
+        return true;
+    } else if (page == &mod_page_) {
+        const int index = mod_map_[i];
+        if (index < 0 || index == kModType || index == kModSync) return false;
+        if (index == 100 + kCreep) return false;   // CREEP is the big roll's only
+        if (index >= 100) {
+            e.kind = RollKind::route; e.index = int16_t(index - 100);
+            e.old = sh.route[index - 100]; e.old_depth = sh.depth[index - 100];
+        } else {
+            e.kind = RollKind::mod; e.index = int16_t(index); e.old = sh.mods[mod_][index];
+        }
+        return true;
+    }
+    if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
+    if (g < 0 || g == kBpm || g == kMaster || g == kTune || g == kDelayReturn || g == kReverbReturn) return false;
+    if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize) return false;
+    if (g == kSceneDrift || g == kSceneStray) return false;
+    e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];
+    return true;
+}
+
+void Ceremony::undo_roll() {
+    if (stored_scene_ >= 0) { undo_store(); return; }
+    if (roll_all_tracks_) { undo_roll_all(); return; }
+    for (int k = 0; k < roll_count_; k++) if (roll_[k].kind != RollKind::global) touch(roll_[k].track);
+    if (!roll_count_) { notice_.show("NOTHING TO UNDO"); return; }
+    for (int k = roll_count_ - 1; k >= 0; k--) {
+        const RollEntry &e = roll_[k];
+        TrackShared &sh = engine_.track[e.track];
+        switch (e.kind) {
+        case RollKind::global: engine_.global[e.index] = e.old; break;
+        case RollKind::value: sh.values[e.index] = e.old; break;
+        case RollKind::mod: sh.mods[e.mod][e.index] = e.old; break;
+        case RollKind::route: sh.route[e.index] = int8_t(e.old); sh.depth[e.index] = int8_t(e.old_depth); break;
+        }
+    }
+    roll_count_ = 0;
+    refresh_page();
+    notice_.show("UNDONE");
+}
+
+// F1 + CLR on OVERVIEW: all of every track (dice.hpp) but its LEVEL, mute and solo, all at once as a scene comes in.
+// What was is kept whole, for CLR.
+void Ceremony::roll_all() {
+    if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
+    if (pending_project_) return;        // a project is coming in, about to replace it all
+    drop_cue();
+    drop_seeps();
+    drift_.release();
+    roll_count_ = 0;
+    stored_scene_ = -1;
+    before_roll_.capture(engine_);
+    roll_all_tracks_ = (1u << kTracks) - 1;
+    Snapshot &next = project_->current;  // (no room for one on the stack)
+    next = before_roll_;
+    uint32_t sequences = 0;   // every track's MODE first, so a modulator can be rolled to follow another's triggers
+    for (int t = 0; t < kTracks; t++) {
+        TrackSnapshot &s = next.tracks[t];
+        const Roll r = roll();
+        s.values[kMode] = r.mode;
+        s.values[kDivision] = r.division;
+        s.segment_start = r.start;
+        s.segment_end = r.end;
+        if (r.mode && !s.mute) sequences |= 1u << t;   // a muted one fires nothing
+    }
+    for (int t = 0; t < kTracks; t++) roll_track(next.tracks[t], t, random_, roll_grid_, sequences);
+    apply_snapshot(next);
+    refresh_page();
+    notice_.show("ALL ROLLED  CLR: UNDO");
+}
+
+// Back to what was, but for the tracks that have drifted elsewhere since, and the levels, mutes and solos: the roll
+// left those alone, so any change to them is the player's.
+void Ceremony::undo_roll_all() {
+    if (pending_project_) return;
+    drop_cue();
+    drop_seeps();
+    if (!roll_all_tracks_) { notice_.show("NOTHING TO UNDO"); return; }   // (a scene, or the last track, came in just now)
+    drift_.release();
+    Snapshot &next = project_->current;
+    next.capture(engine_);
+    for (int t = 0; t < kTracks; t++) {
+        if (!(roll_all_tracks_ >> t & 1)) continue;
+        const TrackSnapshot now = next.tracks[t];
+        next.tracks[t] = before_roll_.tracks[t];
+        next.tracks[t].values[kLevel] = now.values[kLevel];
+        next.tracks[t].mute = now.mute;
+        next.tracks[t].solo = now.solo;
+    }
+    roll_all_tracks_ = 0;
+    apply_snapshot(next);
+    refresh_page();
+    notice_.show("UNDONE");
+}
