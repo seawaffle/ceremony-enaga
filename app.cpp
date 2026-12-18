@@ -55,7 +55,11 @@ bool Ceremony::init() {
 void Ceremony::stop() {
     if (bench_step_ != BenchStep::off) bench_restore();   // the user's project is what gets saved
     take_.close_now();   // a take still running is closed whole
-    if (sample_.data) save_project(autosave_path());
+    if (sample_.data) {
+        check_unsaved();
+        settings_.set("UNSAVED", unsaved_ ? "1" : "0");   // the autosave restores the changes, not the save
+        save_project(autosave_path());
+    }
     settings_.save();
 }
 
@@ -80,6 +84,7 @@ void Ceremony::update(uint32_t ms) {
     if (take_.poll(take_result)) take_finished(take_result);
     service_bench();
     service_preview(ms);
+    if (page_ == kProject && ms - unsaved_ms_ >= 500) { unsaved_ms_ = ms; check_unsaved(); }
 }
 
 void Ceremony::audio(const float *in, float *out, uint32_t frames) {
@@ -332,6 +337,7 @@ void Ceremony::open_page(Page page) {
     if (performing() && page != kPerform && page != kVisual) perform_release_all();   // its pads mean something else now
     if (page == kVisual && page_ != kVisual) open_visual();
     if (page_ == kVisual && page != kVisual) enaga::system::frame_rate(20);
+    if (page == kProject && page_ != kProject) check_unsaved();   // right from the first frame
     page_ = page;
     if (track_screen(page) && page != kMod && page != kSlice) {
         static const int kInsertKnobs[4] = {kInsert, kInsertA, kInsertB, kInsertMix};

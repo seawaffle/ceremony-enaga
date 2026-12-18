@@ -429,7 +429,12 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    at most kPastMax (64 s; the other 23 s are room for a slow card), never before the transport last started or the
    clock jumped back (F1 + F5). Cost: +0.3 points of audio load on the emulator (13.3 to 13.6 % on a plain project).
    A 7.3-minute sample (the cap) still loads beside it. test_take: past cases (5 bars, as far as has run, a restart,
-   off, 20 BPM: 5 bars fit). With it, PROJECT status, on the
+   off, 20 BPM: 5 bars fit).
+   PROJECT status, part one, BUILT: UNSAVED beside NAME. A digest (FNV-1a) of the bytes a save would write
+   (write_project, shared with save_project), against the last load's or save's; checked on opening PROJECT and
+   twice a second while it shows. Kept over a restart as UNSAVED=1 in SETTINGS.TXT (the autosave restores the
+   changes, not the save), until the next load or save. test_app: five cases. Part two, the card's recording time
+   left, needs Enaga: it has no free-space call (enaga::files has info() and read/list, nothing for the volume). With it, PROJECT status, on the
    PROJECT page only: a mark for unsaved changes, the recording time left on the card (keep it uncluttered).
 3. FILTER: BODY on knob D (saturation between the two stages, 0 = as now) for LP, HP and BP; D per type for the new
    ones: LPG (D: DECAY), then NOTCH (D: WIDTH). Appended to TYPE.

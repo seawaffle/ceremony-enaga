@@ -296,6 +296,11 @@ private:
     void make_room();
     void sample_loaded();
     bool save_project(const char *path);
+    // Unsaved changes: the bytes a save would write now, against those of the last load or save (a digest). The
+    // project's state goes into project_ and io_, as a save does: bytes written.
+    uint32_t write_project();
+    uint32_t project_digest();
+    void check_unsaved();
     static void project_path(char *path, size_t size, const char *name);
     void save_as_asking(const char *name);
     void save_as(const char *name);
@@ -398,6 +403,11 @@ private:
     Project *project_ = nullptr;             // what a save writes from (and scratch for a whole snapshot)
     Project *incoming_ = nullptr;            // a project read, waiting for its sample
     bool pending_project_ = false;
+    bool incoming_autosave_ = false;   // the project coming in is the autosave (what the last session left)
+    uint32_t saved_digest_ = 0;        // project_digest() at the last load or save
+    bool unsaved_ = false;             // shown on PROJECT: changed since then
+    bool unsaved_kept_ = false;        // the last session ended with changes unsaved: until the next load or save
+    uint32_t unsaved_ms_ = 0;          // when check_unsaved() last ran
     char project_name_[24] = {};
     char incoming_name_[24] = {};
     uint8_t *io_ = nullptr;

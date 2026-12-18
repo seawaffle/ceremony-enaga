@@ -1061,6 +1061,7 @@ void Ceremony::draw_project(enaga::Canvas &canvas) {
     draw_group_dots(canvas, global_page_, 60);
     const int top = kStageTop + 2;
     gfx::tiny(canvas, 0, top, "NAME", 5);
+    if (unsaved_) gfx::tiny(canvas, 22, top, "UNSAVED", 9);
     canvas.text(0, top + 7, project_name_[0] ? project_name_ : "UNTITLED", 15);
     const char *slash = strrchr(sample_path_, '/');
     gfx::tiny(canvas, 0, top + 18, "SAMPLE", 5);

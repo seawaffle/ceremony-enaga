@@ -111,7 +111,8 @@ bool Ceremony::load_project(const char *path, bool report) {
     // The project's own name, unless it is the autosave (which keeps the name it was saved under).
     const char *slash = strrchr(path, '/');
     const char *base = slash ? slash + 1 : path;
-    if (strcmp(base, "AUTOSAVE.CMY") != 0) {
+    incoming_autosave_ = strcmp(base, "AUTOSAVE.CMY") == 0;
+    if (!incoming_autosave_) {
         copy_text(incoming_name_, base, sizeof incoming_name_);
         if (char *dot = strchr(incoming_name_, '.')) *dot = 0;
     } else {
@@ -185,19 +186,41 @@ void Ceremony::sample_loaded() {
             notice_.show("SAMPLE LOADED");
         }
     }
+    // What came in is what there is to lose from here; the autosave brings back whether the last session had saved.
+    unsaved_kept_ = incoming_autosave_ && !strcmp(settings_.text("UNSAVED"), "1");
+    incoming_autosave_ = false;
+    saved_digest_ = project_digest();
+    unsaved_ = unsaved_kept_;
     if (engine_.global[kAutoplay]) enaga::clock::start();   // off: the transport stays as it was
     open_page(page_ == kBrowser || page_ == kMenu ? kOverview : page_);
 }
 
 bool Ceremony::save_project(const char *path) {
     if (!sample_.data) return false;
+    const uint32_t n = write_project();
+    return n && enaga::files::save(path, io_, n) == ENAGA_FILE_OK;
+}
+
+uint32_t Ceremony::write_project() {
     copy_text(project_->sample_path, sample_path_, sizeof project_->sample_path);
     for (int g = 0; g < kGlobalParamCount; g++) project_->global[g] = engine_.global[g];
     project_->current.capture(engine_);
     for (int i = 0; i < kScenes; i++) project_->scenes[i] = scenes_[i];
     project_->active_scene = active_scene_;
-    uint32_t n = project_->write(io_, Project::kMaxBytes);
-    return n && enaga::files::save(path, io_, n) == ENAGA_FILE_OK;
+    return project_->write(io_, Project::kMaxBytes);
+}
+
+uint32_t Ceremony::project_digest() {   // FNV-1a
+    const uint32_t n = write_project();
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ io_[i]) * 16777619u;
+    return h;
+}
+
+// While a project or sample is coming in, what there is is about to go: nothing to say.
+void Ceremony::check_unsaved() {
+    if (!sample_.data || pending_project_ || loader_.busy()) return;
+    unsaved_ = unsaved_kept_ || project_digest() != saved_digest_;
 }
 
 // A project's file in the data folder: <folder>/<name>.CMY.
@@ -237,6 +260,8 @@ void Ceremony::save_as(const char *name) {
     if (save_project(path)) {
         copy_text(project_name_, name, sizeof project_name_);
         settings_.set("NAME", project_name_);
+        saved_digest_ = project_digest();
+        unsaved_ = unsaved_kept_ = false;
         notice_.show("SAVED");
     } else {
         notice_.show("SAVE FAILED");

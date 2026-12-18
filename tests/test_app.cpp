@@ -466,6 +466,69 @@ int main() {
         return 0;
     });
 
+    // ---- Unsaved changes: PROJECT's mark, kept in the settings over a restart (the autosave restores the changes).
+    auto unsaved = []() -> int {   // the UNSAVED setting stop() wrote: 1, 0, or -1 if none
+        auto text = card_contents(kData + "/SETTINGS.TXT");
+        if (!text) return -1;
+        const std::string t(text->begin(), text->end());
+        return t.find("UNSAVED=1") != std::string::npos ? 1 : t.find("UNSAVED=0") != std::string::npos ? 0 : -1;
+    };
+    auto restored_unsaved = []() {   // what a session that ended with changes unsaved leaves: A.WAV at 66 BPM
+        Project *last = make_project("/SAMPLES/A.WAV", 66);
+        put_project(kData + "/AUTOSAVE.CMY", *last);
+        delete last;
+        card_file(kData + "/SETTINGS.TXT", std::vector<uint8_t>{'N', 'A', 'M', 'E', '=', 'P', '\n', 'U', 'N', 'S',
+                                                                 'A', 'V', 'E', 'D', '=', '1', '\n'});
+    };
+
+    isolated("a sample just loaded has nothing unsaved", [&](Checks &c) {
+        load_sample(kA, false);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("UNSAVED=0", unsaved() == 0);
+        return 0;
+    });
+
+    isolated("a roll leaves changes unsaved", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);                       // (on PROJECT, OK is the file menu)
+        key(ENAGA_KEY_OK);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("UNSAVED=1", unsaved() == 1);
+        return 0;
+    });
+
+    isolated("saving clears it", [&](Checks &c) {
+        load_sample(kA, false);
+        key(ENAGA_KEY_F2);
+        key(ENAGA_KEY_OK);
+        save_as();
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("UNSAVED=0", unsaved() == 0);
+        return 0;
+    });
+
+    isolated("changes unsaved last session stay unsaved after the autosave restores them", [&](Checks &c) {
+        pump(60);                                // the autosave's sample in
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("the last session's restored", now.global[kBpm] == 66);
+        c.check("UNSAVED=1", unsaved() == 1);
+        return 0;
+    }, restored_unsaved);
+
+    isolated("until a project is loaded", [&](Checks &c) {
+        pump(60);
+        load_project(kP + 1);                    // (AUTOSAVE.CMY comes first in the list)
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("P loaded", now.global[kBpm] == 77 && !std::strcmp(now.sample_path, "/SAMPLES/B.WAV"));
+        c.check("UNSAVED=0", unsaved() == 0);
+        return 0;
+    }, restored_unsaved);
+
     std::printf("%d of %d cases passed\n", g_cases - g_failed, g_cases);
     return g_failed ? 1 : 0;
 }
