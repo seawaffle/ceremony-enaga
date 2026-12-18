@@ -100,7 +100,8 @@ constexpr int kTrackKnobs[kTrackScreens][4] = {
 // The global screens' parameters, in groups of four (-1 a blank); SELECT LEFT / RIGHT flips the groups.
 constexpr int kOverviewSlots[] = {kBpm, kSwing, kMaster, -1};
 constexpr int kProjectSlots[] = {kBpm, kSwing, kMaster, kTune,
-                                 kGlitch, kFlash, kAutoplay, kSceneQuantize};   // the project's settings
+                                 kGlitch, kFlash, kAutoplay, kSceneQuantize,    // the project's settings
+                                 kTakePast, -1, -1, -1};
 constexpr int kSampleSlots[] = {kSegMode, kSegMin, kSegMax, -1};
 // A slot from kTrackSlot on is the selected track's parameter (slot - kTrackSlot), not a project one.
 constexpr int kTrackSlot = 1000;

@@ -126,5 +126,66 @@ int main() {
     t.check("card full ends the take", take.poll(result) && result == ENAGA_FILE_FULL);
     fail_card(0);
     t.check("idle after the failure", take.state() == Take::kIdle);
+
+    // From the past: armed in bar 6 (frame 480000 on) reaching 4 bars back, it starts at once from bar 2's line
+    // (frame 96000) and, asked to end, runs to the end of bar 6: five whole bars, every frame in place.
+    run_clock(120.0f, 0);
+    g_frame = 0;
+    play(take, 10.6);
+    int back = -2;
+    t.check("arms reaching back", take.arm("/SAMPLES/T6.WAV", 4, &back) == ENAGA_FILE_OK);
+    t.check("4 bars back, recording at once", back == 4 && take.state() == Take::kRecording && take.bar() == 5);
+    take.end();
+    play(take, 1.5);
+    t.check("from the past finished", take.poll(result) && result == ENAGA_FILE_OK);
+    t.check("fifth file", read_take("/SAMPLES/T6.WAV", s));
+    std::printf("take 6: %zu frames (want %u)\n", s.size() / 2, 5 * kBarFrames);
+    t.check("five bars long", s.size() == 2 * 5 * kBarFrames);
+    if (s.size() == 2 * 5 * kBarFrames) {
+        double worst = 0;
+        for (uint32_t i = 0; i < 5 * kBarFrames; i++)
+            worst = std::fmax(worst, std::fabs(s[2 * i] - marker(kBarFrames + i)) + std::fabs(s[2 * i + 1] + marker(kBarFrames + i)));
+        t.below("from bar 2's line, every frame in place", worst, 1e-6);
+    }
+
+    // Only as far back as the transport has run: 1.5 bars in, 16 asked for, 1 given.
+    run_clock(120.0f, 0);
+    g_frame = 0;
+    play(take, 3.0);
+    t.check("arms with little past", take.arm("/SAMPLES/T7.WAV", 16, &back) == ENAGA_FILE_OK && back == 1);
+    take.end();
+    play(take, 1.5);
+    t.check("little past finished", take.poll(result) && result == ENAGA_FILE_OK);
+    t.check("seventh file", read_take("/SAMPLES/T7.WAV", s));
+    t.check("two bars long, from the top", s.size() == 2 * 2 * kBarFrames && std::fabs(s[2] - marker(1)) < 1e-6);
+
+    // Not across a stop: started again, half a bar in, the take begins at this bar's line.
+    stop_clock();
+    play(take, 0.5);
+    run_clock(120.0f, 0);
+    g_frame = 0;
+    play(take, 1.0);
+    t.check("after a restart, from this bar", take.arm("/SAMPLES/T8.WAV", 8, &back) == ENAGA_FILE_OK && back == 0);
+    take.end();
+    play(take, 1.5);
+    t.check("restart take finished", take.poll(result) && result == ENAGA_FILE_OK);
+    t.check("eighth file", read_take("/SAMPLES/T8.WAV", s));
+    t.check("one bar, from the restart", s.size() == 2 * kBarFrames && std::fabs(s[2] - marker(1)) < 1e-6);
+
+    // Off: it waits for the next bar, as before.
+    play(take, 0.3);
+    t.check("past 0 waits", take.arm("/SAMPLES/T9.WAV", 0, &back) == ENAGA_FILE_OK && back == -1 &&
+                                take.state() == Take::kArmed);
+    take.cancel();
+
+    // Slow: at 20 BPM a bar is 12 s; in bar 8 (84.5 s), 16 asked for, as many as 64 s holds: 5.
+    run_clock(20.0f, 0);
+    g_frame = 0;
+    play(take, 84.5);
+    t.check("arms slow", take.arm("/SAMPLES/T10.WAV", 16, &back) == ENAGA_FILE_OK);
+    std::printf("at 20 BPM: %d bars back\n", back);
+    t.check("as many bars as fit", back == 5);
+    take.close_now();
+    stop_clock();
     return t.finish();
 }

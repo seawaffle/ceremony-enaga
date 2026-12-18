@@ -421,8 +421,15 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    (segment_before_, segment_tracks_ in app_roll.cpp), one level like the others; a scene store or recall, a load,
    or a track drifting elsewhere drops it. Notices "REROLLED  CLR: UNDO" / "8 REROLLED  CLR: UNDO" (21 characters
    fit). test_app: four cases.
-2. Takes that start in the past: F1 + F4 as now, but the take begins N whole bars back (off / 4 / 8 / 16, a setting,
-   not in the project; a fixed buffer of about 64 s, as many whole bars as fit). With it, PROJECT status, on the
+2. Takes that start in the past: F1 + F4 as now, but the take begins N whole bars back (off / 4 / 8 / 16; a fixed
+   buffer of about 64 s, as many whole bars as fit). BUILT: PAST, a project setting after all (appended to the
+   globals like GLITCH and the rest; old projects get the default, 8), alone on PROJECT's third group. Take keeps a
+   history of the mix, 2^22 frames of 24-bit stereo (87 s, 24 MiB, at init), with the last 32 bar lines; every take
+   is written to the card from it in poll() (the main loop), as fast as the card's ring takes it. Reaching back:
+   at most kPastMax (64 s; the other 23 s are room for a slow card), never before the transport last started or the
+   clock jumped back (F1 + F5). Cost: +0.3 points of audio load on the emulator (13.3 to 13.6 % on a plain project).
+   A 7.3-minute sample (the cap) still loads beside it. test_take: past cases (5 bars, as far as has run, a restart,
+   off, 20 BPM: 5 bars fit). With it, PROJECT status, on the
    PROJECT page only: a mark for unsaved changes, the recording time left on the card (keep it uncluttered).
 3. FILTER: BODY on knob D (saturation between the two stages, 0 = as now) for LP, HP and BP; D per type for the new
    ones: LPG (D: DECAY), then NOTCH (D: WIDTH). Appended to TYPE.

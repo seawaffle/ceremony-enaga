@@ -57,7 +57,7 @@ bool Ceremony::roll_target(int i, RollEntry &e) {
     }
     if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
     if (g < 0 || g == kBpm || g == kMaster || g == kTune || g == kDelayReturn || g == kReverbReturn) return false;
-    if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize) return false;
+    if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize || g == kTakePast) return false;
     if (g == kSceneDrift || g == kSceneStray) return false;
     e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];
     return true;

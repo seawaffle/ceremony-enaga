@@ -282,6 +282,8 @@ const float kModDivQuarters[8] = {0.125f, 0.25f, 0.5f, 1, 2, 4, 8, 16};
 
 const char *const kQuantizeNames[4] = {"OFF", "STEP", "BEAT", "BAR"};
 const int kQuantizeTicks[4] = {0, 24, 96, 384};
+const int kTakePastBars[4] = {0, 4, 8, 16};
+static const char *const kTakePastNames[4] = {"OFF", "4", "8", "16"};
 
 const Param kGlobalParams[kGlobalParamCount] = {
     {.name = "BPM", .min = 20, .max = 300, .initial = 120},
@@ -326,6 +328,7 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {.name = "POUR", .min = 0, .max = 100, .initial = 50, .unit = "%"},
     {.name = "LATHE", .min = 0, .max = 100, .initial = 0, .unit = "%"},
     {.name = "TUNE", .min = 0, .max = 5, .initial = 0, .labels = kScales},
+    {.name = "PAST", .min = 0, .max = 3, .initial = 2, .labels = kTakePastNames},
 };
 
 const int8_t kScaleDegrees[6][13] = {

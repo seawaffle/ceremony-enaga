@@ -459,7 +459,7 @@ Drift waits while the transport is stopped. DRIFT and STRAY are saved with the p
 
 <img src="screens/settings.png" width="256" align="right" alt="PROJECT with its settings on the knobs">
 
-On **PROJECT** (F3), press **SELECT right**. The settings are saved with the project.
+On **PROJECT** (F3), press **SELECT right** (twice for PAST). The settings are saved with the project.
 
 | Setting | Default | Does |
 |---|---|---|
@@ -467,6 +467,7 @@ On **PROJECT** (F3), press **SELECT right**. The settings are saved with the pro
 | **FLASH** | ON | Track pads flash on triggers. OFF, they stay steady. |
 | **AUTOPL** (autoplay) | ON | Loading a sample or project starts the transport, and so does switching on. OFF, it stays as it was. |
 | **SCENES** | OFF | What a scene recall waits for: the next STEP (a 1/16), BEAT or BAR. OFF, nothing. |
+| **PAST** | 8 | How many bars before the press a [take](#recording-a-take) reaches back: 4, 8 or 16. OFF, takes start at the next bar. |
 
 A new sample keeps the settings you have.
 
@@ -474,13 +475,18 @@ A new sample keeps the settings you have.
 
 ## Recording a take
 
-**F1 + F4** records the main mix to the card, from bar line to bar line.
+**F1 + F4** records the main mix to the card, from bar line to bar line. Ceremony keeps the last minute or so of the
+mix in memory while the transport runs, so a take can begin before you press: when something good has just happened,
+it is already caught.
 
-1. Press it once to arm: REC blinks at the top, and recording starts at the next bar. If the transport was stopped, it
-   starts.
-2. Press it again to finish at the end of the bar. Stopping the transport also ends the take.
+1. Press it once: recording starts [PAST](#project-settings) bars before the bar you are in (8 at first), and REC
+   shows at the top with the bar it is on. It reaches back only as far as the transport has run since it last started
+   (or since F1 + F5), and at most about a minute: at slow tempos, fewer bars. The notice says how far it got.
+2. Press it again to finish at the end of the bar. Stopping the transport also ends the take. Press twice in the same
+   bar to keep just what came before.
 
-Pressing it again before recording has started cancels it. Takes are 24-bit, 48 kHz stereo, saved as
+With PAST off, or the transport stopped, it arms instead: REC blinks, and recording starts at the next bar (if the
+transport was stopped, it starts). Pressing it again before recording has started cancels it. Takes are 24-bit, 48 kHz stereo, saved as
 `/SAMPLES/CEREMONY/TAKE001.WAV` and so on. Load one from SAMPLE to make a piece out of a piece.
 
 ## Tracks over USB

@@ -61,6 +61,7 @@ enum GlobalParam {
     kVisTrail, kVisStir, kVisTear, kVisPour,         // the visualizer's knobs (visual.hpp)
     kVisLathe,                                       // and its VALUE
     kTune,                                           // SPEED snapped to a scale's notes (kScales; 0 OFF): tuned_speed
+    kTakePast,                                       // how far back a take reaches: kTakePastBars (PROJECT, the third group)
     kGlobalParamCount
 };
 // Scale degrees in semitones, each list ending -1: kScales' (CHROM, MAJOR, MINOR, PMAJ, PMIN; 0, OFF, has none).
@@ -71,6 +72,7 @@ extern const int8_t kScaleDegrees[6][13];
 float tuned_speed(float speed, int tune, int *note = nullptr);
 // kSceneQuantize: what a scene recall waits for while the transport runs (0 nothing), and that in clock ticks.
 extern const char *const kQuantizeNames[4];   // "OFF", "STEP", "BEAT", "BAR"
+extern const int kTakePastBars[4];            // kTakePast's values in bars: 0 (OFF), 4, 8, 16
 extern const int kQuantizeTicks[4];           // a STEP is a 1/16
 extern const enaga::ui::Param kGlobalParams[kGlobalParamCount];
 void fmt_decay(int value, char *out, int size, void *);       // "2.4S"

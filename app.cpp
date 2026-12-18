@@ -587,15 +587,18 @@ void Ceremony::regenerate_grid(int t) {
     sh.grid_serial = sh.grid_serial + 1;
 }
 
-// F1 + F4: arm a take (it starts at the next bar; from the top if stopped), cancel one armed, or end one
-// recording at the end of its bar.
+// F1 + F4: arm a take (reaching PAST bars back while the transport runs, else from the next bar; from the top if
+// stopped), cancel one armed, or end one recording at the end of its bar.
 void Ceremony::take_key() {
     switch (take_.state()) {
     case Take::kIdle: {
         char path[40];
         if (!free_take_path(path)) { notice_.show("NO FREE TAKE NAME"); return; }
-        const int32_t r = take_.arm(path);
+        int back = -1;
+        const int32_t r = take_.arm(path, kTakePastBars[engine_.global[kTakePast]], &back);
         if (r != ENAGA_FILE_OK) { notice_.show(r == ENAGA_FILE_BUSY ? "NO MEMORY FOR TAKES" : enaga::files::error_name(r)); return; }
+        if (back > 0) { notice_.show(Line("REC FROM ").number(back).add(back == 1 ? " BAR BACK" : " BARS BACK")); return; }
+        if (back == 0) { notice_.show("REC FROM THIS BAR"); return; }
         if (!enaga::clock::running()) {
             enaga::clock::locate(0);
             enaga::clock::start();
