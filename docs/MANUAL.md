@@ -169,7 +169,8 @@ Each track has a field of its own. A pattern is only heard in SEQ mode.
 
 <img src="screens/filter.png" width="256" align="right" alt="FILTER">
 
-The filter's response as it is now, modulation included.
+The filter's response as it is now, modulation included, drawn over the track's sound as it comes into the filter:
+its spectrum, the dim shape beneath, so you can see where to put a cutoff, a resonant peak or a notch.
 
 - **TYPE**: LP, HP or BP (low, high or band-pass), 24 dB an octave; LPG, a low-pass gate; or NOTCH, a gap cut
   out of the sound.

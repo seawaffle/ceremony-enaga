@@ -62,6 +62,12 @@ public:
     // ---- main context ----
     TrackShared track[kTracks];
     volatile int16_t global[kGlobalParamCount] = {};
+    // FILTER's spectrum: the sound of track `scope_track` (-1: none) as it reaches its filter, mono, into the ring
+    // `scope`; `scope_at` counts the frames written.
+    static constexpr uint32_t kScope = 4096;
+    volatile int scope_track = -1;
+    volatile uint32_t scope_at = 0;
+    float scope[kScope] = {};
     // The performance page: the pads held (a bit a PerformEffect), their pressure, which of those that read the ring
     // was pressed last (-1 none), and the tracks that feed them (a bit a track; 0: all).
     volatile uint32_t perform_held = 0, perform_feed = 0;

@@ -334,6 +334,11 @@ void Engine::colour(Track &tr, const Settings &s, float *l, float *r, int n) {
         cer_drive_stereo(l, r, n, a, d, makeup, tilt, kTiltC, lo, hi, tr.tilt);
         if (!tilt) { tr.tilt[0] = l[n - 1]; tr.tilt[1] = r[n - 1]; }
     }
+    if (&tr - tracks_ == scope_track) {   // FILTER's spectrum
+        uint32_t at = scope_at;
+        for (int i = 0; i < n; i++, at++) scope[at & (kScope - 1)] = 0.5f * (l[i] + r[i]);
+        scope_at = at;
+    }
 
     // LPG: struck (a hit, a drone's loop come round), the gate opens as far as the cut is loud, then closes over
     // DECAY, taking the cutoff down from the knob's toward 40 Hz and the level with it, as one.

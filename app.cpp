@@ -18,6 +18,11 @@ bool Ceremony::init() {
     io_ = new uint8_t[Project::kMaxBytes];
     preview_ring_ = new (std::nothrow) uint8_t[kPreviewRing];   // without it, the browser just lists
     take_.init();   // without its ring, F1 + F4 says so
+    if (fft_.init(kFftSize)) {   // without them, FILTER draws the curve alone
+        spectrum_work_ = new (std::nothrow) SpectrumWork;
+        if (spectrum_work_) enaga::dsp::Fft::hann(spectrum_work_->window, kFftSize);
+    }
+    for (float &db : spectrum_) db = -120.0f;
     project_ = new Project;
     incoming_ = new Project;
     for (Snapshot &s : scenes_) s.defaults();
@@ -77,6 +82,7 @@ void Ceremony::update(uint32_t ms) {
     service_drift();
     for (int t = 0; t < kTracks; t++) regenerate_grid(t);
     if (ms - last_leds_ >= 33) { last_leds_ = ms; update_leds(); }
+    engine_.scope_track = page_ == kFilter && spectrum_work_ ? track_ : -1;
     const int bpm = engine_.global[kBpm];
     if (bpm != tempo_set_) { tempo_set_ = bpm; enaga::clock::set_tempo(float(bpm)); }
     enaga::system::set_busy(enaga::clock::running() || take_.state() != Take::kIdle);

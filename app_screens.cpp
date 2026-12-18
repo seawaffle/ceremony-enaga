@@ -610,6 +610,40 @@ void Ceremony::draw_glitch(enaga::Canvas &canvas) {
 
 // FILTER: the response of the two biquads as the engine sets them (after modulation), on a log frequency
 // axis from 30 Hz to 16 kHz and +18 to -42 dB, filled beneath; the cutoff large.
+// The last kFftSize frames of the scope, windowed, to a level a column: the loudest bin in the column's span, or where
+// a column is narrower than a bin (the lows), the bins either side of it in between.
+void Ceremony::update_spectrum() {
+    constexpr uint32_t kSpectrumMs = 33;
+    constexpr float kSpectrumFall = 48.0f, kFloor = -120.0f;
+    if (!spectrum_work_ || now_ - spectrum_ms_ < kSpectrumMs) return;
+    const float fall = kSpectrumFall * float(now_ - spectrum_ms_) * 0.001f;
+    spectrum_ms_ = now_;
+    SpectrumWork &w = *spectrum_work_;
+    const uint32_t end = engine_.scope_at;
+    for (int i = 0; i < kFftSize; i++)
+        w.frame[i] = w.window[i] * engine_.scope[(end - kFftSize + uint32_t(i)) & (Engine::kScope - 1)];
+    fft_.forward(w.frame, w.frame);
+    enaga::dsp::Fft::magnitudes(w.frame, w.mags, kFftSize);
+    constexpr float kBin = 48000.0f / float(kFftSize), kFull = float(kFftSize) / 4.0f;   // a full-scale sine's
+    for (int x = 0; x < 128; x++) {
+        const float lo = frequency_at(x) * 0.9732f, hi = frequency_at(x) * 1.0275f;   // half a column either side
+        int a = int(lo / kBin + 0.999f), b = int(hi / kBin);
+        float most = 0.0f;
+        if (a > b) {
+            const float at = frequency_at(x) / kBin;
+            const int k = int(at);
+            most = w.mags[k] + (w.mags[k + 1] - w.mags[k]) * (at - float(k));
+        } else {
+            if (b > kFftSize / 2) b = kFftSize / 2;
+            for (int k = a; k <= b; k++) most = w.mags[k] > most ? w.mags[k] : most;
+        }
+        const float m = most / kFull;
+        float db = m > 1e-6f ? 6.0206f * enaga::dsp::log2(m) : kFloor;   // 20 log10
+        const float held = spectrum_[x] - fall;
+        spectrum_[x] = db > held ? db : held < kFloor ? kFloor : held;
+    }
+}
+
 void Ceremony::draw_filter(enaga::Canvas &canvas) {
     draw_header(canvas, true);
     const TrackShared &sh = engine_.track[track_];
@@ -633,11 +667,19 @@ void Ceremony::draw_filter(enaga::Canvas &canvas) {
         for (int y = top; y <= top + height; y += 3) canvas.pixel(x, y, 3);
     }
     gfx::dots(canvas, 0, y_of(0), 128, 3, 4);
-    // The curve, filled with a soft dither beneath.
+    // The sound coming in: its spectrum, solid and dim, a full-scale sine reaching the 0 dB line, -72 dB the floor.
+    update_spectrum();
+    int heard[128];
+    for (int x = 0; x < 128; x++) {
+        const float db = spectrum_[x] < -72.0f ? -72.0f : spectrum_[x] > 0.0f ? 0.0f : spectrum_[x];
+        heard[x] = top + height - int((db + 72.0f) * float(height - (y_of(0) - top)) / 72.0f + 0.5f);
+        if (heard[x] < top + height) gfx::vline(canvas, x, heard[x], top + height - heard[x], 5);
+    }
+    // The curve, filled with a soft dither beneath (above the spectrum).
     int last = y_of(response_[0]);
     for (int x = 0; x < 128; x++) {
         const int y = y_of(response_[x]);
-        for (int j = y + 1; j <= top + height; j++)
+        for (int j = y + 1; j < heard[x]; j++)
             if (gfx::dither_on(x, j, 0.28f)) canvas.pixel(x, j, 4);
         const int a = y < last ? y : last, b = y < last ? last : y;
         gfx::vline(canvas, x, a, b - a + 1, 15);

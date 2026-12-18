@@ -14,6 +14,7 @@
 
 #include <enaga/app.hpp>
 #include <enaga/clock.hpp>
+#include <enaga/dsp/fft.hpp>
 #include <enaga/files.hpp>
 #include <enaga/settings.hpp>
 #include <enaga/string.h>
@@ -518,7 +519,16 @@ private:
     float meter_[kTracks + 1] = {}, hold_[kTracks + 1] = {};
     uint32_t hold_ms_[kTracks + 1] = {};
     int8_t scope_[128] = {};
-    float response_[128] = {};               // FILTER: the response drawn, in dB, and what it was made for
+    float response_[128] = {};
+    // FILTER: the track's spectrum before the filter, a column a pixel (dB of a full-scale sine), from an FFT of the
+    // engine's scope every kSpectrumMs; peaks at once, falling at kSpectrumFall dB a second.
+    static constexpr int kFftSize = 2048;
+    struct SpectrumWork { float window[kFftSize], frame[kFftSize], mags[kFftSize / 2 + 1]; };
+    enaga::dsp::Fft fft_;
+    SpectrumWork *spectrum_work_ = nullptr;   // none: no spectrum
+    float spectrum_[128] = {};
+    uint32_t spectrum_ms_ = 0;
+    void update_spectrum();               // FILTER: the response drawn, in dB, and what it was made for
     int response_type_ = -1, response_cut_ = -1, response_res_ = -1, response_width_ = -1;
     float mix_meter_ = 0, mix_hold_ = 0;     // MIX: the meter and its held peak
     uint32_t mix_hold_ms_ = 0;
