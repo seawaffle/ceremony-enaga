@@ -67,6 +67,11 @@ one stored or recalled.
 On **SAMPLE** (F4) press **OK**, choose a WAV and press **OK**. Every track gets a new random segment, mode and
 division.
 
+- **Previews:** rest the cursor on a WAV for a moment and it plays from the card, straight through once, at the
+  master level. The tracks drop to a quarter while it sounds and come back when it ends, when you move on or when
+  you leave the browser. The bottom line shows where the preview is, as `0:12/1:30`. A take running meanwhile records
+  the tracks as they were, without the preview.
+
 - A new sample **clears all sixteen scenes**, since they describe segments of the old one. ceremony asks first. Save
   the project if you want to come back to it.
 - WAVs can be mono or stereo, at any bit depth a WAV usually has.

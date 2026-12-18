@@ -366,6 +366,14 @@ of the processor, mostly the loops reading the line's tail and writing the block
 load); now cer_line_read / cer_line_write (ii 2): MAX 31.0 -> 29.3 % mean. Left: cer_space_allpass, 5.4 %, already
 cl6x but waiting on memory (72 L1D misses an audio frame): eight HALOs' lines are 64 KB each, 512 KB in all, twice L2.
 
+Sample previews (user, 2026-12-17: "a way to preview a sample before you load it"; chose: starts by resting on a file,
+and ducks the tracks): enaga::wav::StreamPlayer (in Enaga 1.0.0) on a 256 KiB ring from init, so a file of any length
+plays from the card without loading. service_preview follows the browser's cursor: 250 ms on a .WAV opens it, once,
+from the top; another file, a folder or leaving the browser closes it. preview_on_ while opening/filling/playing; audio
+ducks the tracks to 0.25 (about 20 ms each way) and adds the preview at MASTER, clamped, after Take::process (takes stay
+unducked and without it). The hint line shows position/length while it plays. Checked on the emulator: a 44.1 kHz mono
+sine at its pitch and level, a 48 kHz stereo file bit-exact, the tracks 0.039 -> 0.010 RMS under it and back after.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,

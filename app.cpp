@@ -11,6 +11,7 @@
 #include <enaga/settings.hpp>
 #include <enaga/string.h>
 #include <enaga/ui.hpp>
+#include <enaga/wav.hpp>
 
 #include "bench.hpp"
 #include "dice.hpp"
@@ -41,6 +42,13 @@ void copy_text(char *out, const char *in, size_t max) {
     for (; in[i] && i + 1 < max; i++) out[i] = in[i];
     out[i] = 0;
 }
+
+// The sample browser's preview: the file under the cursor plays from the card once the cursor has rested on it,
+// with the tracks ducked meanwhile.
+constexpr uint32_t kPreviewRing = 1u << 18;     // 1.4 s of 16-bit stereo at 48 kHz
+constexpr uint32_t kPreviewDelayMs = 250;       // resting time before it starts, so scrolling past stays quiet
+constexpr float kPreviewDuck = 0.25f;           // the tracks' level while a preview sounds
+constexpr float kPreviewSlew = 0.001f;          // per frame: about 20 ms to duck and to come back
 
 // A slot that fills out a group of four on a page: no name, nothing to turn.
 const char *const kBlankLabel[] = {""};
@@ -132,6 +140,7 @@ public:
             engine_.track[t].grid = grids_[t][0];
         }
         io_ = new uint8_t[Project::kMaxBytes];
+        preview_ring_ = new (std::nothrow) uint8_t[kPreviewRing];   // without it, the browser just lists
         take_.init();   // without its ring, F1 + F4 says so
         project_ = new Project;
         for (Snapshot &s : scenes_) s.defaults();
@@ -195,6 +204,7 @@ public:
         int32_t take_result;
         if (take_.poll(take_result)) take_finished(take_result);
         service_bench();
+        service_preview(ms);
     }
 
     void audio(const float *in, float *out, uint32_t frames) override {
@@ -204,6 +214,28 @@ public:
         else if (arm == 2) bench_arm_ = 3;
         engine_.render(in, out, frames);
         take_.process(out, frames, engine_.block_ticks, engine_.block_tick_count, engine_.block_running);
+        mix_preview(out, frames);   // after the take: a recording keeps the tracks as they were, unducked
+    }
+
+    // The preview added over the tracks, ducked while it sounds, at the master level.
+    void mix_preview(float *out, uint32_t frames) {
+        const float target = preview_on_ ? kPreviewDuck : 1.0f;
+        if (target == 1.0f && duck_ == 1.0f) return;
+        const float gain = float(engine_.global[kMaster]) * 0.01f, rate = preview_.rate_for(0.0f);
+        float l[64], r[64];
+        for (uint32_t done = 0; done < frames;) {
+            const uint32_t n = frames - done < 64 ? frames - done : 64;
+            for (uint32_t i = 0; i < n; i++) l[i] = r[i] = 0.0f;
+            preview_.render_add(l, r, int(n), rate, gain, gain);
+            for (uint32_t i = 0; i < n; i++) {
+                duck_ += (target - duck_) * kPreviewSlew;
+                float *o = out + 2 * (done + i);
+                o[0] = enaga_clamp(o[0] * duck_ + l[i], -1.0f, 1.0f);
+                o[1] = enaga_clamp(o[1] * duck_ + r[i], -1.0f, 1.0f);
+            }
+            done += n;
+        }
+        if (target == 1.0f && duck_ > 0.9999f) duck_ = 1.0f;
     }
 
     // ---------------------------------------------------------------- input
@@ -451,7 +483,13 @@ public:
             case kBrowser:
                 draw_header(canvas, false);
                 browser_.draw(canvas, kStageTop, enaga::ui::body_bottom);
-                enaga::ui::hint_line(canvas, "OK: OPEN  CLR: BACK");
+                if (preview_on_ && preview_.frames()) {   // where the preview is, of how long
+                    const uint32_t rate = preview_.format().rate;
+                    enaga::ui::hint_line(canvas, Line().add(mm_ss(preview_.position(), rate).text()).add('/')
+                                                     .add(mm_ss(preview_.frames(), rate).text()).add("  OK: OPEN"));
+                } else {
+                    enaga::ui::hint_line(canvas, "OK: OPEN  CLR: BACK");
+                }
                 break;
             case kBench: draw_bench(canvas); break;
             case kPerform: draw_perform(canvas); break;
@@ -1341,6 +1379,35 @@ private:
             break;
         case 4: bench_start(); break;
         }
+    }
+
+    // Main context: follows the browser's cursor. A .WAV rested on for kPreviewDelayMs plays once from the top;
+    // moving off it, or leaving the browser, stops it.
+    void service_preview(uint32_t ms) {
+        char want[enaga::ui::FileBrowser::path_bytes] = "";
+        if (page_ == kBrowser && !browse_project_ && preview_ring_ && !browser_.loading() && browser_.count() > 0
+            && !browser_.is_folder(browser_.cursor())) {
+            const char *folder = browser_.folder(), *name = browser_.name(browser_.cursor());
+            const size_t n = strlen(folder), slash = n && folder[n - 1] == '/' ? 0 : 1;
+            if (n + slash + strlen(name) < sizeof want) {
+                copy_text(want, folder, sizeof want);
+                if (slash) want[n] = '/';
+                copy_text(want + n + slash, name, sizeof want - n - slash);
+            }
+        }
+        if (strcmp(want, preview_path_) != 0) {
+            preview_.close();
+            preview_opened_ = false;
+            copy_text(preview_path_, want, sizeof preview_path_);
+            preview_since_ = ms;
+        }
+        if (preview_path_[0] && !preview_opened_ && ms - preview_since_ >= kPreviewDelayMs) {
+            // Once a landing, even if it fails (not a WAV it can play); busy (the last one still letting go): again.
+            preview_opened_ = preview_.open(preview_path_, preview_ring_, kPreviewRing) != ENAGA_FILE_BUSY;
+        }
+        const int32_t state = preview_opened_ ? preview_.state() : 0;
+        preview_on_ = state == enaga::wav::StreamPlayer::opening || state == enaga::wav::StreamPlayer::filling
+                      || state == enaga::wav::StreamPlayer::playing;
     }
 
     void open_sample_browser() {
@@ -3001,6 +3068,13 @@ private:
     enaga::ui::List list_;
     enaga::ui::FileBrowser browser_;
     bool browse_project_ = false;
+    enaga::wav::StreamPlayer preview_;
+    uint8_t *preview_ring_ = nullptr;
+    char preview_path_[enaga::ui::FileBrowser::path_bytes] = {};
+    uint32_t preview_since_ = 0;
+    bool preview_opened_ = false;
+    volatile bool preview_on_ = false;       // main: a preview is starting or sounding; audio ducks for it
+    float duck_ = 1.0f;                      // audio: the tracks' level under the preview
     enaga::ui::Dialog dialog_;
     enaga::ui::TextEntry text_;
     enaga::ui::Notice notice_;
