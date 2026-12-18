@@ -89,7 +89,7 @@ division.
 | OK | The selected track: a new segment, drone or sequence, and division |
 | F1 + OK | The same, for all eight tracks |
 | F1 + CLR | The four knobs on screen, each to anywhere in its range |
-| F1 + CLR on OVERVIEW | Everything on all eight tracks: what F1 + OK does, and their sound, patterns and modulators |
+| F1 + CLR on OVERVIEW | Everything on all eight tracks: what F1 + OK does, and their sound, patterns and modulators; with MUTATE under 100 %, moves them only that far |
 | CLR | Puts back what the last of these changed (one step back; after storing a scene, it undoes that instead) |
 
 On **OVERVIEW**, F1 + CLR gives you eight new tracks. Its dice are loaded: each track starts plain and picks up an oddity
@@ -97,6 +97,21 @@ or two, so they don't all come out filtered, crushed and drenched. Now and then 
 track's hits (TRIG, FROM a sequence that isn't muted): about one in five of those that move something. Levels, mutes and solos stay as they are, and so does
 everything the tracks share (tempo, MASTER, the delay and reverb). CLR brings the old tracks back, segments too, until
 you recall a scene or load something; a track that has [drifted](#drift) to another cell since stays there.
+
+**MUTATE** (OVERVIEW, knob D) sets how far F1 + CLR goes. At 100 % it is the roll above. Below that, it moves the
+tracks from where they are instead, and the lower it is, the fewer tracks and settings change and the less each one
+moves:
+
+- **About 10 %**: a track or two, a setting or two each: pan a few points, the cutoff a semitone or two, an insert's
+  knobs or a modulator's depth and rate a touch. The rhythm, segment and speed stay.
+- **About 30 %**: most tracks; a rhythm with a hit or two different, the segment nudged along by a tenth of its
+  length, a small detune or a step up or down.
+- **About 60 %**: all of them, further: rhythms related rather than similar, segments moved by up to half their length,
+  intervals like a fifth or an octave, and now and then a new division, insert or (seldom) drone or sequence.
+
+What doesn't move keeps playing as it was. CLR takes it back. At 0 %, F1 + CLR does nothing, and CLR still undoes
+what came before. To make a family of scenes, store one, mutate a little and store that in the next cell, and so on;
+[DRIFT](#drift) can then wander among them.
 
 After OK or F1 + OK, CLR puts back only the segments, drone or sequence and divisions: a knob you turned since stays
 where you left it.
@@ -267,6 +282,7 @@ All eight tracks: each one's segment and playhead, a wave for a drone or the div
 - **BPM**: 20 to 300.
 - **SWING**: 50 % is straight. It moves the offbeats of 1/2, 1/4, 1/8 and 1/16.
 - **MASTER**
+- **MUTATE**: how far F1 + CLR moves the tracks, from a touch to the [big roll](#rolling-the-dice) at 100 %.
 
 If Enaga's clock source is MIDI or SYNC IN, the tempo and the transport follow that instead.
 

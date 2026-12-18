@@ -465,6 +465,13 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    span, peaks at once and falling 48 dB/s; drawn dim and solid under the curve, a full-scale sine at the 0 dB line,
    -72 dB the floor.
 5. MUTATE on OVERVIEW knob D, with track locks.
+   MUTATE BUILT (locks not yet: their gesture and whether a scene recall overrides one are the user's to choose).
+   kMutate appended (global, saved with the project, initial 100 = the big roll). Below 100, F1 + CLR runs
+   mutate_track (dice.cpp) on each track with odds 2m + 5 % (retrying until one changes); each setting with odds
+   m + 5 %; distances interpolated on the review's columns (0/10/30/60/100 %). Pattern: 32 nearby windows and
+   thresholds, the one nearest the wanted hits-differ with about as many hits. Applied in place (apply_in_place):
+   values at once, set_segment only where it moved, a reset only where MODE changed. CLR undoes in place. 0 %:
+   nothing, and the undo kept. tests: test_dice (each strength's reach), test_app (F1 + CLR, CLR, 0 %).
 6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX (today: the type alone).
 7. Insert refinements: CHIME strikes vary, DUST in clusters, TONE breathing in its window, VOWEL's formants lagging.
 Later, not soon: rhythmic digital errors. Not wanted (user): CREEP capture, gradual scene recall, sample

@@ -99,7 +99,7 @@ constexpr int kTrackKnobs[kTrackScreens][4] = {
 };
 
 // The global screens' parameters, in groups of four (-1 a blank); SELECT LEFT / RIGHT flips the groups.
-constexpr int kOverviewSlots[] = {kBpm, kSwing, kMaster, -1};
+constexpr int kOverviewSlots[] = {kBpm, kSwing, kMaster, kMutate};
 constexpr int kProjectSlots[] = {kBpm, kSwing, kMaster, kTune,
                                  kGlitch, kFlash, kAutoplay, kSceneQuantize,    // the project's settings
                                  kTakePast, -1, -1, -1};
@@ -438,7 +438,10 @@ private:
     RollEntry roll_[kRollMax];   // what the last roll changed, as it was
     int roll_count_ = 0;
     Snapshot before_roll_;       // every track as it was before roll_all(),
-    uint32_t roll_all_tracks_ = 0;   // and a bit for each that CLR would put back; 0: that wasn't the last roll
+    uint32_t roll_all_tracks_ = 0;
+    bool mutated_ = false;       // the last F1 + CLR on OVERVIEW was a MUTATE (its tracks changed in place)
+    void mutate_all(float strength);
+    void apply_in_place(const Snapshot &next, uint32_t tracks);   // and a bit for each that CLR would put back; 0: that wasn't the last roll
     PerlinGrid roll_grid_;       // roll_all()'s, to choose the patterns from
     SegmentBefore segment_before_[kTracks];   // each track's segment, MODE and DIVISION before OK or F1 + OK,
     uint32_t segment_tracks_ = 0;             // and a bit for each that CLR would put back; 0: that wasn't the last roll

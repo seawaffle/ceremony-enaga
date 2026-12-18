@@ -14,4 +14,12 @@ namespace ceremony {
 // now and then be rolled to follow. `scratch` is written over (the noise the pattern is chosen from). Main context.
 void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid &scratch, uint32_t sequences);
 
+// MUTATE (OVERVIEW's knob D, under 100 %): track t moved from where it is by `strength` (0-1): which settings change
+// grows with it, and how far (pan, cutoff, the insert's knobs, the modulators that move something); from about 20 %
+// the pattern to a nearby window with a few hits different, the segment along by a part of its length and SPEED by
+// a detune or an interval; from 50 % now and then DIVISION, the insert's type and, seldom, MODE. LEVEL, mute and solo
+// are left alone. False if nothing changed. `frames`: the sample's. `scratch` as roll_track's.
+bool mutate_track(TrackSnapshot &s, int t, float strength, uint32_t frames, enaga::dsp::Random &random,
+                  PerlinGrid &scratch);
+
 }  // namespace ceremony

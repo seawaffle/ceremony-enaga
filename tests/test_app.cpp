@@ -398,6 +398,63 @@ int main() {
         return 0;
     });
 
+    // MUTATE (OVERVIEW's knob D) under 100 %: F1 + CLR moves some tracks a little; CLR puts them back; 0 does nothing.
+    auto mutate_to = [](int percent) {           // knob D from 100, one detent a point
+        key(ENAGA_KEY_F2);
+        event(ENAGA_EVENT_ENCODER, 3, percent - 100);
+        pump(1);
+    };
+    isolated("F1 + CLR at MUTATE 10 % moves some tracks, not their levels", [&](Checks &c) {
+        load_sample(kA, false);
+        mutate_to(10);
+        save_as();                               // PROJECT1.CMY: the state before
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_CLR);
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("MUTATE saved", now.global[kMutate] == 10);
+        int changed = 0;
+        bool small = true;
+        for (int t = 0; t < kTracks; t++) {
+            const TrackSnapshot &a = now.current.tracks[t], &b = before.current.tracks[t];
+            changed += !same_track(a, b);
+            small = small && a.values[kLevel] == b.values[kLevel] && a.segment_start == b.segment_start &&
+                    a.values[kMode] == b.values[kMode] && a.values[kPerlinX] == b.values[kPerlinX];
+        }
+        std::printf("  MUTATE 10 %%: %d tracks changed\n", changed);
+        c.check("some tracks changed, not all", changed >= 1 && changed < kTracks);
+        c.check("levels, segments, modes and patterns kept", small);
+        return 0;
+    });
+    isolated("and CLR puts them back", [&](Checks &c) {
+        load_sample(kA, false);
+        mutate_to(40);
+        save_as();
+        key(ENAGA_KEY_F2);
+        with_f1(ENAGA_KEY_CLR);
+        key(ENAGA_KEY_CLR);                      // undone
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("every track as before", same_snapshot(now.current, before.current));
+        return 0;
+    });
+    isolated("at MUTATE 0 % F1 + CLR changes nothing, and the undo before it stays", [&](Checks &c) {
+        load_sample(kA, false);
+        save_as();                               // before OK
+        key(ENAGA_KEY_F2);
+        key(ENAGA_KEY_OK);                       // the selected track's segment rolled
+        mutate_to(0);
+        with_f1(ENAGA_KEY_CLR);                  // nothing
+        key(ENAGA_KEY_CLR);                      // OK undone
+        Project now, before;
+        c.check("autosave", finish(now));
+        c.check("PROJECT1.CMY", read_project(kData + "/PROJECT1.CMY", before));
+        c.check("every track as before", same_snapshot(now.current, before.current));
+        return 0;
+    });
+
     // OK and F1 + OK: a segment, MODE and DIVISION each; CLR puts those back and nothing else.
     auto same_segment = [](const TrackSnapshot &a, const TrackSnapshot &b) {
         return a.segment_start == b.segment_start && a.segment_end == b.segment_end &&

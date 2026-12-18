@@ -210,4 +210,149 @@ void roll_track(TrackSnapshot &s, int t, enaga::dsp::Random &random, PerlinGrid 
     keep_hits(s, scratch);
 }
 
+// ---- MUTATE
+
+namespace {
+
+// How far a setting moves, at strengths 0, 10, 30, 60 and 100 %, in between on a line (the design review's columns).
+constexpr float kStrengths[5] = {0.0f, 0.1f, 0.3f, 0.6f, 1.0f};
+constexpr float kPanReach[5] = {0, 5, 15, 40, 100};             // points
+constexpr float kCutoffReach[5] = {0, 2, 7, 24, 60};            // semitones
+constexpr float kKnobReach[5] = {0, 5, 15, 35, 60};             // an insert's knobs and MIX, a modulator's depth
+constexpr float kRateReach[5] = {0, 3, 8, 20, 40};              // a modulator's RATE
+constexpr float kResonanceReach[5] = {0, 3, 8, 20, 40};
+constexpr float kPatternChange[5] = {0, 0, 2, 5, 8};            // hits of sixteen that differ
+constexpr float kSegmentReach[5] = {0, 0, 0.1f, 0.5f, 3.0f};    // lengths of the segment
+constexpr float kCutoffSteps = 200.0f / (8.2288f * 12.0f);      // CUTOFF's steps a semitone
+
+float reach(const float (&at)[5], float m) {
+    for (int i = 1; i < 5; i++)
+        if (m <= kStrengths[i]) return at[i - 1] + (at[i] - at[i - 1]) * (m - kStrengths[i - 1]) / (kStrengths[i] - kStrengths[i - 1]);
+    return at[4];
+}
+
+float unit(enaga::dsp::Random &random) { return float(random.next() >> 8) * (1.0f / 16777216.0f); }
+bool chance(enaga::dsp::Random &random, float p) { return unit(random) < p; }
+int nudge(enaga::dsp::Random &random, float by) {   // -by to by, never 0 when by is 1 or more
+    const int most = int(by + 0.5f);
+    if (most < 1) return 0;
+    const int v = between(random, 1, most);
+    return random.next() & 0x10000 ? -v : v;
+}
+int16_t clamp_param(int p, int v) {
+    return int16_t(v < kTrackParams[p].min ? kTrackParams[p].min : v > kTrackParams[p].max ? kTrackParams[p].max : v);
+}
+
+int bits_in(uint32_t v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
+
+uint32_t pattern_bits(const PerlinGrid &grid, int x, int y, int threshold) {
+    uint32_t bits = 0;
+    for (int step = 0; step < kSteps; step++)
+        if (perlin_trigger(grid, x, y, step, float(threshold) * 0.01f)) bits |= 1u << step;
+    return bits;
+}
+
+// A window near the track's, and a THRESHOLD near its, with about `change` hits different and about as many hits:
+// the nearest of a few tries to that. False (left as it was) if none differs at all or by more than twice as much.
+bool mutate_pattern(TrackSnapshot &s, float change, float m, enaga::dsp::Random &random, const PerlinGrid &grid) {
+    const int x0 = s.values[kPerlinX], y0 = s.values[kPerlinY], t0 = s.values[kThreshold];
+    const uint32_t was = pattern_bits(grid, x0, y0, t0);
+    const int count = bits_in(was), radius = 1 + int(m * 8.0f), slack = 1 + int(m * 15.0f);
+    float best = 1e9f;
+    int bx = x0, by = y0, bt = t0;
+    for (int tries = 0; tries < 32; tries++) {
+        const int x = x0 + between(random, -radius, radius), y = y0 + between(random, -radius, radius);
+        const int th = t0 + between(random, -slack, slack);
+        if (x < 0 || y < 0 || x > kMaxWindowPos || y > kMaxWindowPos || th < 1 || th > 99) continue;
+        const uint32_t now = pattern_bits(grid, x, y, th);
+        const int differ = bits_in(now ^ was), n = bits_in(now);
+        if (differ == 0 || float(differ) > 2.0f * change + 1.0f || n < kFewestHits) continue;
+        if (n > kMostHits && n > count) continue;
+        const float off = (float(differ) - change) * (float(differ) - change) + 0.5f * float((n - count) * (n - count));
+        if (off < best) { best = off; bx = x; by = y; bt = th; }
+    }
+    if (best >= 1e9f) return false;
+    s.values[kPerlinX] = int16_t(bx);
+    s.values[kPerlinY] = int16_t(by);
+    s.values[kThreshold] = int16_t(bt);
+    return true;
+}
+
+}  // namespace
+
+bool mutate_track(TrackSnapshot &s, int t, float m, uint32_t frames, enaga::dsp::Random &random, PerlinGrid &scratch) {
+    const TrackSnapshot was = s;
+    const float picked = m + 0.05f > 1.0f ? 1.0f : m + 0.05f;   // each setting's odds of being one that moves
+    auto move = [&](int p, float by) {
+        if (chance(random, picked)) s.values[p] = clamp_param(p, s.values[p] + nudge(random, by));
+    };
+    move(kPan, reach(kPanReach, m));
+    move(kCutoff, reach(kCutoffReach, m) * kCutoffSteps);
+    if (s.values[kResonance] > 0) move(kResonance, reach(kResonanceReach, m));
+    if (s.values[kInsert] != kInsertOff) {
+        move(kInsertA, reach(kKnobReach, m));
+        move(kInsertB, reach(kKnobReach, m));
+        move(kInsertMix, reach(kKnobReach, m));
+    }
+    for (int p = 0; p < kTrackParamCount; p++) {   // the modulators that move something: how much, and how fast
+        if (s.route[p] < 0) continue;
+        if (chance(random, picked)) {
+            const int d = s.depth[p] + nudge(random, reach(kKnobReach, m));
+            const int sign = s.depth[p] < 0 ? -1 : 1, size = d * sign < 1 ? 1 : d * sign > 100 ? 100 : d * sign;
+            s.depth[p] = int8_t(sign * size);   // it keeps moving the same way, if by more or less
+        }
+        if (chance(random, picked) && s.mods[s.route[p]][kModType] != kEnvFollow) {
+            int16_t &rate = s.mods[s.route[p]][kModRate];
+            const int v = rate + nudge(random, reach(kRateReach, m));
+            rate = int16_t(v < kModParams[kModRate].min ? kModParams[kModRate].min : v > kModParams[kModRate].max ? kModParams[kModRate].max : v);
+        }
+    }
+    const float change = reach(kPatternChange, m);
+    if (change >= 1.0f && chance(random, picked)) {
+        scratch.generate(track_noise_seed(t), float(s.values[kScale]) * 0.01f);
+        if (mutate_pattern(s, change, m, random, scratch)) keep_hits(s, scratch);
+    }
+    const float along = reach(kSegmentReach, m);
+    if (frames && along > 0.0f && chance(random, picked)) {
+        const uint32_t len = s.segment_end - s.segment_start;
+        if (len < frames) {
+            const float shift = (unit(random) * 2.0f - 1.0f) * along * float(len);
+            int64_t start = int64_t(s.segment_start) + int64_t(shift);
+            if (start < 0) start = 0;
+            if (start + len > frames) start = frames - len;
+            s.segment_start = uint32_t(start);
+            s.segment_end = uint32_t(start) + len;
+        }
+    }
+    if (m >= 0.2f && chance(random, picked)) {   // SPEED: a detune, then intervals, then (strong) backwards
+        static constexpr int kSmall[] = {-2, -1, 1, 2}, kWide[] = {-12, -7, -5, 5, 7, 12};
+        float ratio = 1.0f + (unit(random) * 2.0f - 1.0f) * 0.015f;
+        if (m >= 0.6f && chance(random, 0.5f)) ratio = enaga::dsp::exp2(float(kWide[between(random, 0, 5)]) / 12.0f);
+        else if (m >= 0.3f && chance(random, 0.6f)) ratio = enaga::dsp::exp2(float(kSmall[between(random, 0, 3)]) / 12.0f);
+        int v = int(float(s.values[kSpeed]) * ratio + (s.values[kSpeed] < 0 ? -0.5f : 0.5f));
+        if (m >= 0.8f && chance(random, 0.15f)) v = -v;
+        if (v > -25 && v < 25) v = v < 0 ? -25 : 25;   // never near standing still
+        s.values[kSpeed] = clamp_param(kSpeed, v);
+    }
+    if (m >= 0.5f) {
+        const float seldom = (m - 0.5f) * 0.6f;   // up to 30 % at 100 %
+        if (chance(random, seldom)) s.values[kDivision] = clamp_param(kDivision, s.values[kDivision] + nudge(random, 1.0f));
+        if (chance(random, seldom * 0.5f)) {
+            const int type = between(random, kInsertOff + 1, kInsertTypes - 2);
+            s.values[kInsert] = int16_t(type >= s.values[kInsert] ? type + 1 : type);   // another one
+        }
+        if (chance(random, seldom * 0.25f)) s.values[kMode] = int16_t(1 - s.values[kMode]);
+    }
+    // The resonance limits of a fresh roll, kept.
+    if (s.values[kFilterType] == kHighPass && s.values[kResonance] > kHighPassResonance) s.values[kResonance] = kHighPassResonance;
+    if ((s.values[kDrive] > 0 || s.route[kDrive] >= 0) && s.values[kResonance] > kDrivenResonance)
+        s.values[kResonance] = kDrivenResonance;
+
+    bool changed = s.segment_start != was.segment_start;
+    for (int p = 0; p < kTrackParamCount && !changed; p++)
+        changed = s.values[p] != was.values[p] || s.depth[p] != was.depth[p];
+    for (int k = 0; k < kMods && !changed; k++) changed = s.mods[k][kModRate] != was.mods[k][kModRate];
+    return changed;
+}
+
 }  // namespace ceremony

@@ -373,6 +373,7 @@ const Param kGlobalParams[kGlobalParamCount] = {
     {.name = "LATHE", .min = 0, .max = 100, .initial = 0, .unit = "%"},
     {.name = "TUNE", .min = 0, .max = 5, .initial = 0, .labels = kScales},
     {.name = "PAST", .min = 0, .max = 3, .initial = 2, .labels = kTakePastNames},
+    {.name = "MUTATE", .min = 0, .max = 100, .initial = 100, .unit = "%"},
 };
 
 const int8_t kScaleDegrees[6][13] = {

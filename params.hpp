@@ -71,6 +71,7 @@ enum GlobalParam {
     kVisLathe,                                       // and its VALUE
     kTune,                                           // SPEED snapped to a scale's notes (kScales; 0 OFF): tuned_speed
     kTakePast,                                       // how far back a take reaches: kTakePastBars (PROJECT, the third group)
+    kMutate,                                         // OVERVIEW's knob D: how far F1 + CLR moves things; 100 the big roll
     kGlobalParamCount
 };
 // Scale degrees in semitones, each list ending -1: kScales' (CHROM, MAJOR, MINOR, PMAJ, PMIN; 0, OFF, has none).

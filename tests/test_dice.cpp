@@ -191,5 +191,68 @@ int main() {
     std::printf("1,000 tracks alone: peaks %.3f to %.3f\n", quietest, loudest);
     t.check("all of them can be heard", finite && quietest > 0.01);
     t.check("none of them blares", loudest < 1.0);
+    {   // MUTATE: from a fresh roll, moved at 10 %, 30 % and 60 %
+        static const float kAt[3] = {0.1f, 0.3f, 0.6f};
+        const uint32_t frames = 48000 * 60;
+        for (float m : kAt) {
+            int changed = 0, tries = 0, pan_most = 0, cut_most = 0, patterns = 0, segments = 0, speeds = 0, modes = 0;
+            int differ_most = 0, segment_most = 0;   // (in thousandths of the segment's length)
+            bool ranged = true, kept = true, slow = true, capped = true;
+            for (int i = 0; i < 600; i++) {
+                static Snapshot base;
+                base.defaults();
+                TrackSnapshot s = base.tracks[0];
+                const int track = i % kTracks;
+                s.segment_start = 48000 * 20;
+                s.segment_end = s.segment_start + 4800 + uint32_t(i) * 100;
+                roll_track(s, track, random, grid, 0xFFu);
+                const TrackSnapshot was = s;
+                tries++;
+                if (!mutate_track(s, track, m, frames, random, grid)) continue;
+                changed++;
+                for (int p = 0; p < kTrackParamCount; p++)
+                    ranged = ranged && s.values[p] >= kTrackParams[p].min && s.values[p] <= kTrackParams[p].max;
+                kept = kept && s.values[kLevel] == was.values[kLevel] && s.mute == was.mute && s.solo == was.solo &&
+                       s.values[kScale] == was.values[kScale] &&
+                       s.segment_end - s.segment_start == was.segment_end - was.segment_start && s.segment_end <= frames;
+                slow = slow && std::abs(s.values[kSpeed]) >= 25;
+                capped = capped && (s.values[kFilterType] != kHighPass || s.values[kResonance] <= std::max(30, int(was.values[kResonance])));
+                pan_most = std::max(pan_most, std::abs(s.values[kPan] - was.values[kPan]));
+                cut_most = std::max(cut_most, std::abs(s.values[kCutoff] - was.values[kCutoff]));
+                speeds += s.values[kSpeed] != was.values[kSpeed];
+                modes += s.values[kMode] != was.values[kMode];
+                if (s.segment_start != was.segment_start) {
+                    segments++;
+                    const int64_t moved = std::abs(int64_t(s.segment_start) - int64_t(was.segment_start));
+                    segment_most = std::max(segment_most, int(moved * 1000 / int64_t(was.segment_end - was.segment_start)));
+                }
+                if (s.values[kPerlinX] != was.values[kPerlinX] || s.values[kPerlinY] != was.values[kPerlinY] ||
+                    s.values[kThreshold] != was.values[kThreshold]) {
+                    patterns++;
+                    playing.generate(track_noise_seed(track), float(s.values[kScale]) * 0.01f);
+                    int differ = 0;
+                    for (int k = 0; k < kSteps; k++)
+                        differ += perlin_trigger(playing, was.values[kPerlinX], was.values[kPerlinY], k, float(was.values[kThreshold]) * 0.01f) !=
+                                  perlin_trigger(playing, s.values[kPerlinX], s.values[kPerlinY], k, float(s.values[kThreshold]) * 0.01f);
+                    differ_most = std::max(differ_most, differ);
+                }
+            }
+            std::printf("MUTATE %d %%: %d of %d changed; pan up to %d, cutoff %d; patterns %d (up to %d hits differ), "
+                        "segments %d (up to %d.%d lengths), speeds %d, modes %d\n", int(m * 100), changed, tries, pan_most,
+                        cut_most, patterns, differ_most, segments, segment_most / 1000, segment_most % 1000 / 100, speeds, modes);
+            t.check("MUTATE: in range; LEVEL, mute, solo, SCALE and the segment's length kept", ranged && kept);
+            t.check("MUTATE: SPEED never near standing still, a high-pass's resonance still low", slow && capped);
+            if (m < 0.15f) {
+                t.check("MUTATE 10 %: small moves only; rhythm, segment, SPEED and MODE kept",
+                        pan_most <= 6 && cut_most <= 5 && patterns == 0 && segments == 0 && speeds == 0 && modes == 0);
+            } else if (m < 0.45f) {
+                t.check("MUTATE 30 %: a similar rhythm, the segment nearby, no MODE change",
+                        patterns > 0 && differ_most <= 5 && segments > 0 && segment_most <= 100 && modes == 0 && pan_most <= 15);
+            } else {
+                t.check("MUTATE 60 %: further, and now and then MODE", patterns > 0 && differ_most <= 11 &&
+                        segment_most <= 500 && pan_most <= 40 && cut_most <= 49 && modes > 0);
+            }
+        }
+    }
     return t.finish();
 }

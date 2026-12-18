@@ -57,7 +57,7 @@ bool Ceremony::roll_target(int i, RollEntry &e) {
     }
     if (g >= kTrackSlot) return false;          // CREEP, on SLICE: the big roll's only
     if (g < 0 || g == kBpm || g == kMaster || g == kTune || g == kDelayReturn || g == kReverbReturn) return false;
-    if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize || g == kTakePast) return false;
+    if (g == kGlitch || g == kFlash || g == kAutoplay || g == kSceneQuantize || g == kTakePast || g == kMutate) return false;
     if (g == kSceneDrift || g == kSceneStray) return false;
     e.kind = RollKind::global; e.index = int16_t(g); e.old = engine_.global[g];
     return true;
@@ -89,6 +89,10 @@ void Ceremony::undo_roll() {
 void Ceremony::roll_all() {
     if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
     if (pending_project_) return;        // a project is coming in, about to replace it all
+    const int strength = engine_.global[kMutate];
+    if (strength == 0) { notice_.show("MUTATE IS AT 0%"); return; }   // nothing moves, and the undo stays
+    if (strength < 100) { mutate_all(float(strength) * 0.01f); return; }
+    mutated_ = false;
     drop_cue();
     drop_seeps();
     drift_.release();
@@ -134,9 +138,55 @@ void Ceremony::undo_roll_all() {
         next.tracks[t].solo = now.solo;
     }
     roll_all_tracks_ = 0;
-    apply_snapshot(next);
+    if (mutated_) apply_in_place(next, ~0u);
+    else apply_snapshot(next);
+    mutated_ = false;
     refresh_page();
     notice_.show("UNDONE");
+}
+
+// F1 + CLR on OVERVIEW with MUTATE under 100 %: each track moved from where it is (dice.hpp), each with odds that
+// grow with the strength (at least one), changed in place so what didn't move plays on. What was is kept, for CLR.
+void Ceremony::mutate_all(float strength) {
+    drop_cue();
+    drop_seeps();
+    drift_.release();
+    roll_count_ = 0;
+    segment_tracks_ = 0;
+    stored_scene_ = -1;
+    before_roll_.capture(engine_);
+    Snapshot &next = project_->current;
+    next = before_roll_;
+    const float odds = strength * 2.0f + 0.05f;   // a track's: two of eight at 10 %, all from 50 %
+    uint32_t changed = 0;
+    for (int tries = 0; tries < 8 && !changed; tries++)
+        for (int t = 0; t < kTracks; t++) {
+            if (changed >> t & 1) continue;
+            if (float(random_.next() >> 8) * (1.0f / 16777216.0f) >= odds) continue;
+            if (mutate_track(next.tracks[t], t, strength, sample_.frames, random_, roll_grid_)) changed |= 1u << t;
+        }
+    if (!changed) { notice_.show("NOTHING MUTATED"); return; }
+    roll_all_tracks_ = changed;
+    mutated_ = true;
+    apply_in_place(next, changed);
+    refresh_page();
+    notice_.show(Line().number(int(strength * 100.0f + 0.5f)).add("% MUTATED CLR: UNDO"));
+}
+
+// The tracks given, to what `next` says, as they play: their values at once, a segment that moved from its next
+// start, and a fresh start (as a scene's) only where MODE changed.
+void Ceremony::apply_in_place(const Snapshot &next, uint32_t tracks) {
+    for (int t = 0; t < kTracks; t++) {
+        if (!(tracks >> t & 1)) continue;
+        TrackSnapshot ts = next.tracks[t];
+        ts.clamp(sample_.data ? sample_.frames : 0);
+        TrackShared &sh = engine_.track[t];
+        const bool moved = ts.segment_start != sh.segment_start || ts.segment_end != sh.segment_end;
+        const bool mode = ts.values[kMode] != sh.values[kMode];
+        engine_.load_track(t, ts);
+        if (moved) set_segment(t, ts.segment_start, ts.segment_end);
+        if (mode) sh.reset_serial = sh.reset_serial + 1;
+    }
 }
 
 // OK: the selected track's segment, MODE and DIVISION rolled (it stays put for a while, as when worked on by hand);
