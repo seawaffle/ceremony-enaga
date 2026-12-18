@@ -143,6 +143,7 @@ public:
         preview_ring_ = new (std::nothrow) uint8_t[kPreviewRing];   // without it, the browser just lists
         take_.init();   // without its ring, F1 + F4 says so
         project_ = new Project;
+        incoming_ = new Project;
         for (Snapshot &s : scenes_) s.defaults();
         for (int &led : step_led_) led = -1;
         drift_.seed(0x51A7D3u);
@@ -817,7 +818,7 @@ private:
     // What was is kept whole, for CLR.
     void roll_all() {
         if (!sample_.data) { notice_.show("NO SAMPLE LOADED"); return; }
-        if (pending_project_) return;        // project_->current is the one loading, and about to replace it all
+        if (pending_project_) return;        // a project is coming in, about to replace it all
         drop_cue();
         drop_seeps();
         drift_.release();
@@ -1434,32 +1435,33 @@ private:
 
     void load_sample(const char *path) {
         pending_project_ = false;
-        copy_text(sample_path_, path, sizeof sample_path_);
         if (!loader_.start(path)) { notice_.show(loader_.error_text()); return; }
+        copy_text(loading_path_, path, sizeof loading_path_);   // the project's own once it has loaded
         notice_.show("LOADING...", 60000);
     }
 
-    // Reads a project; its sample loads in the background and the state is applied once it has.
+    // Reads a project into incoming_; its sample loads in the background, and only once it has do the project's
+    // state, sample path and name replace what is playing (sample_loaded). Until then the old project stays whole,
+    // so a save meanwhile saves it as it is.
     bool load_project(const char *path, bool report) {
         int32_t n = enaga::files::read_all(path, io_, Project::kMaxBytes);
-        if (n <= 0 || !project_->read(io_, uint32_t(n))) {
+        if (n <= 0 || !incoming_->read(io_, uint32_t(n))) {
             if (report) notice_.show("NOT A PROJECT");
             return false;
         }
-        if (!loader_.start(project_->sample_path)) {
+        if (!loader_.start(incoming_->sample_path)) {
             if (report) notice_.show("SAMPLE MISSING");
             return false;
         }
-        copy_text(sample_path_, project_->sample_path, sizeof sample_path_);
+        copy_text(loading_path_, incoming_->sample_path, sizeof loading_path_);
         // The project's own name, unless it is the autosave (which keeps the name it was saved under).
         const char *slash = strrchr(path, '/');
         const char *base = slash ? slash + 1 : path;
         if (strcmp(base, "AUTOSAVE.CMY") != 0) {
-            copy_text(project_name_, base, sizeof project_name_);
-            if (char *dot = strchr(project_name_, '.')) *dot = 0;
-            settings_.set("NAME", project_name_);
+            copy_text(incoming_name_, base, sizeof incoming_name_);
+            if (char *dot = strchr(incoming_name_, '.')) *dot = 0;
         } else {
-            copy_text(project_name_, settings_.text("NAME"), sizeof project_name_);
+            copy_text(incoming_name_, settings_.text("NAME"), sizeof incoming_name_);
         }
         pending_project_ = true;
         notice_.show("LOADING...", 60000);
@@ -1491,22 +1493,26 @@ private:
         drop_cue();                           // a scene of the old sample's
         drop_seeps();
         roll_all_tracks_ = 0;
+        roll_count_ = 0;                      // a page's roll undone now would put the old values on the new
         Sample s = loader_.take();
         old_sample_ = sample_.data;           // freed once the engine has let go of it
         sample_ = s;
         engine_.set_sample(&sample_);
+        copy_text(sample_path_, loading_path_, sizeof sample_path_);
         waveform_serial_++;                   // every cached waveform is of the old sample
         stored_scene_ = -1;                   // the scenes are all replaced
         if (pending_project_) {
             pending_project_ = false;
             for (int g = 0; g < kGlobalParamCount; g++) {
                 const enaga::ui::Param &d = kGlobalParams[g];
-                int v = project_->global[g];
+                int v = incoming_->global[g];
                 engine_.global[g] = int16_t(v < d.min ? d.min : v > d.max ? d.max : v);
             }
-            apply_snapshot(project_->current);
-            for (int i = 0; i < kScenes; i++) scenes_[i] = project_->scenes[i];
-            active_scene_ = project_->active_scene;
+            apply_snapshot(incoming_->current);
+            for (int i = 0; i < kScenes; i++) scenes_[i] = incoming_->scenes[i];
+            active_scene_ = incoming_->active_scene;
+            copy_text(project_name_, incoming_name_, sizeof project_name_);
+            settings_.set("NAME", project_name_);
             drift_.settle(active_scene_);
             notice_.show("PROJECT LOADED");
         } else {
@@ -2644,8 +2650,8 @@ private:
         draw_header(canvas, false);
         const int top = kStageTop + 2;
         gfx::tiny(canvas, 128 - gfx::tiny_width("OK: LOAD"), top, "OK: LOAD", 6);
-        const char *slash = strrchr(sample_path_, '/');
-        canvas.text(0, top, Line().shown(sample_.data || loader_.busy() ? (slash ? slash + 1 : sample_path_) : "NO SAMPLE", 14), 15);
+        const char *shown = loader_.busy() ? loading_path_ : sample_path_, *slash = strrchr(shown, '/');
+        canvas.text(0, top, Line().shown(sample_.data || loader_.busy() ? (slash ? slash + 1 : shown) : "NO SAMPLE", 14), 15);
         if (loader_.busy()) {
             const int p = int(loader_.progress_percent());
             gfx::tiny(canvas, 0, top + 12, Line("LOADING ").number(p).add('%'), 10);
@@ -3000,15 +3006,18 @@ private:
     SampleLoader loader_;
     Sample sample_;
     int16_t *old_sample_ = nullptr;
-    char sample_path_[256] = {};
+    char sample_path_[256] = {};             // the sample playing's: what a save records
+    char loading_path_[256] = {};            // the one loading's, until it has
     char pending_path_[256] = {};
     enum class Ask : uint8_t { load_sample, load_project, save_over };
     Ask asking_ = Ask::load_sample;       // what the dialog's OK does: pending_path_ a sample's or a project's path, or
                                           // for save_over the name to save under
     char autosave_[ENAGA_FILE_PATH_MAX + 1] = {};
-    Project *project_ = nullptr;
+    Project *project_ = nullptr;             // what a save writes from (and scratch for a whole snapshot)
+    Project *incoming_ = nullptr;            // a project read, waiting for its sample
     bool pending_project_ = false;
     char project_name_[24] = {};
+    char incoming_name_[24] = {};
     uint8_t *io_ = nullptr;
     enaga::Settings settings_;
     Snapshot scenes_[kScenes];

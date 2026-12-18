@@ -374,6 +374,13 @@ ducks the tracks to 0.25 (about 20 ms each way) and adds the preview at MASTER, 
 unducked and without it). The hint line shows position/length while it plays. Checked on the emulator: a 44.1 kHz mono
 sine at its pitch and level, a 48 kHz stereo file bit-exact, the tracks 0.039 -> 0.010 RMS under it and back after.
 
+Review fixes (2026-12-18, from an outside review the user passed on): a project read goes into incoming_, not project_
+(which saves write from), and its sample path and name wait in loading_path_ / incoming_name_ until its sample has
+loaded; a plain sample's path waits the same way. So a save while a project loads saves the old one whole, and a WAV
+that fails leaves the path saved with the project alone. sample_loaded clears roll_count_ (a page roll's undo put the
+old project's values on the new). tests/test_app.cpp drives the whole app (keys, pads, VALUE, a card in memory, each
+case in a fork) and failed on all three before.
+
 Still to build: nothing agreed.
 Overwrites (2026-12-16, user: "go ahead"): LOAD PROJECT asks first, as LOAD SAMPLE does, both OK:LOAD CLR:KEEP
 (pending_is_project_). F1 + STEP keeps the cell's old contents (before_store_, stored_scene_); CLR, the one-level undo,
