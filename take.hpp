@@ -25,6 +25,11 @@ public:
     static constexpr uint32_t kPastMax = 64 * 48000;   // how far back a take reaches: the rest is room for a slow card
     static constexpr int kMarks = 32;                  // the bar lines remembered (more than 16 bars back, and now)
 
+    // Whole minutes of take a card with `free_kib` free has room for.
+    static uint32_t minutes_left(uint32_t free_kib) {
+        return uint32_t(uint64_t(free_kib) * 1024u / (48000ull * kFrameBytes * 60u));
+    }
+
     // ---- main context ----
     bool init();                                       // the ring and the history, from the heap
     // Opens the file. Reaching `past` bars back if it can: `*back` (if given) says how many whole bars before this

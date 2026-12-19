@@ -302,7 +302,8 @@ If Enaga's clock source is MIDI or SYNC IN, the tempo and the transport follow t
 
 The project's name and sample, its tempo and swing, and the audio load: the bar is the average, the mark the highest so
 far. UNSAVED beside NAME means something has changed since the project was last loaded or saved (it survives
-switching off: the autosave brings the changes back, not the save). The first three knobs are OVERVIEW's; SELECT
+switching off: the autosave brings the changes back, not the save). CARD, top right, is how many minutes of
+[takes](#recording-a-take) the card still has room for, bright under ten. The first three knobs are OVERVIEW's; SELECT
 brings up the [project's settings](#project-settings).
 
 - **TUNE**: OFF, or a scale (CHROM, MAJOR, MINOR, PMAJ, PMIN) every track's SPEED snaps to, counted from the sample's

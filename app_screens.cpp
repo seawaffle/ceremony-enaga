@@ -1125,6 +1125,24 @@ void Ceremony::draw_project(enaga::Canvas &canvas) {
     const int top = kStageTop + 2;
     gfx::tiny(canvas, 0, top, "NAME", 5);
     if (unsaved_) gfx::tiny(canvas, 22, top, "UNSAVED", 9);
+    {   // the card: how many minutes of take still fit on it (Enaga counts its free space after a mount)
+        uint32_t free_kib = 0, total_kib = 0;
+        const int32_t r = enaga::files::space(free_kib, total_kib);
+        Line card;
+        bool low = false;
+        if (r == ENAGA_FILE_OK) {
+            const uint32_t minutes = Take::minutes_left(free_kib);
+            low = minutes < 10;
+            card.add("CARD ");
+            if (minutes >= 100 * 60) card.add("99H+");
+            else if (minutes >= 60) card.number(int(minutes / 60)).add("H ").number(int(minutes % 60)).add('M');
+            else card.number(int(minutes)).add('M');
+        } else {
+            card.add(r == ENAGA_FILE_BUSY ? "CARD ..." : "NO CARD");
+            low = r != ENAGA_FILE_BUSY;
+        }
+        gfx::tiny(canvas, 128 - gfx::tiny_width(card), top, card, low ? 15 : 7);
+    }
     canvas.text(0, top + 7, project_name_[0] ? project_name_ : "UNTITLED", 15);
     const char *slash = strrchr(sample_path_, '/');
     gfx::tiny(canvas, 0, top + 18, "SAMPLE", 5);

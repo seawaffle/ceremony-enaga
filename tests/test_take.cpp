@@ -53,6 +53,11 @@ bool read_take(const char *path, Buffer &samples) {
 
 int main() {
     Checks t;
+    // The card's time left: a take is 281.25 KiB a second, 16,875 KiB a minute.
+    t.check("card time: a minute's room is a minute, just under is none",
+            Take::minutes_left(16875) == 1 && Take::minutes_left(16874) == 0 && Take::minutes_left(0) == 0);
+    t.check("card time: 32 GiB is 33 hours, 4 TiB doesn't overflow",
+            Take::minutes_left(32u << 20) == 1988 && Take::minutes_left(0xFFFFFFFFu) == 254516);
     insert_card();
     enaga::files::make_folder("/SAMPLES");
     static Take take;

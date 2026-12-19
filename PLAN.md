@@ -42,6 +42,14 @@ then http://127.0.0.1:8766 and Enable audio (`-- --labels drum` for CyDrums labe
 - [ ] Not yet verified: on a unit, modulation by ear, swing timing, pad input, long samples.
 - Later (user's scope decision): effect slots, recording, visualizer.
 
+## Update to Enaga 1.1.0 (2026-12-18, local Enaga 6033690; 1.1.0 not yet released)
+- enaga-app.json says 1.1.0 (user: the next ceremony targets it). Built with this SDK, the app's runtime wants 1.1's
+  longer host table, so it won't start on 1.0 firmware. The release workflow fetches enaga-sdk-v1.1.0: tag a
+  ceremony release only once Enaga 1.1.0 is out.
+- Taken up: files::space (card_space). PROJECT's top row shows the minutes of take the card still holds ("CARD 2H
+  13M", "CARD ..." while Enaga counts, "NO CARD"), bright under 10 minutes; Take::minutes_left, tests/test_take.cpp.
+  This was the review's blocked "card time left" (brief: build/BRIEF-ENAGA-FREE-SPACE.md).
+
 ## Update to Enaga 1.0.0 (2026-12-16, Enaga a929a2a, v1.0.0's SDK)
 - Built for 1.0.0 (enaga-app.json): it won't start on 0.6.0 (APP ENTRY FAILED); from here every 1.x runs it.
 - Param format functions take (value, out, size, user); every Param table written by field name, as 1.0 asks.
