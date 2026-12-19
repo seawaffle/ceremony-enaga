@@ -424,6 +424,22 @@ On the emulator a restart from the top with eight HALOs went from +10.0 to +4.2 
 38.2 %); on the unit the peak went to 82.9 %. What is left is mostly the first block (about 3 points of work on the
 emulator), most likely cold caches on the unit.
 
+BENCH's worst case (user, 2026-12-18: "profile everything to make sure that we are appropriately looking at the max
+load"). MAX never had BODY on: STRES routes knob D to an ENV modulator whose output sat at -0.93..-0.72, so BODY stayed
+at 0 in all 24,000 track-blocks. Each choice swept alone on MAX with BODY 100 (tools/bench.py, emulator, every variant
+with its own ENAGA_BUILD; mean / peak; MAX 38.7 / 39.7): every modulator a WAVE 39.8 / 40.2 (TURING 38.2, ENV 37.7);
+TUNE on 39.3 / 40.3; sequenced, every 1/16T step (THRESHOLD 0) 38.9 / 43.5, the hits' peaks; BOUNCE, GAP 0, 28.3 /
+44.4 (GAP 100: 34.4 / 38.7): eight trains starting in one block, its per-sample loop; CHIME 29.3, DUST 30.5, TONE
+29.8, TWIN and VOWEL 28.9; LPG 38.6, NOTCH 35.8; SEEK, SKIP and PHASE heard within 0.1 of REVERSE; BODY off 35.1.
+Together (WAVE + TUNE + sequenced): HALO 40.6 / 44.7, BOUNCE 40.6 / 49.0, half and half 40.6 / 47.0. So MAX is now
+that (HALO), and a fifth case, MAXB, is it with BOUNCE: the emulator's higher peak; HALO's cache misses, which only
+the unit charges, may make MAX the higher there. STRES is unchanged (still comparable). BENCH, emulator, peak / mean /
+p99: DEFLT 14.0 / 13.7 / 13.8, FX 15.0 / 14.6 / 14.7, STRES 20.0 / 19.1 / 19.9, MAX 44.7 / 40.6 / 43.1, MAXB 48.8 /
+40.6 / 46.4. tools/load.py (STRESS.CMY = the new MAX): 38.8 / 39.2 / 42.7 (mean / p99 / peak), + USB 43.0 / 45.7 /
+46.9, + take, visualizer, PERFORM 43.1 / 45.8 / 47.3, 0 overruns. Profile (stress + USB + take): cer_allpass16 (HALO)
+9.5 % of the time, cer_biquad2_body_stereo 4.8 %, cer_drive_stereo 3.0 %. At the unit's 1.9-2.5 x on peaks MAXB
+could reach 90-100 %: to measure on the unit; BOUNCE's loop to cl6x (as TONE's and HALO's went) is the lever.
+
 Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18. Agreed, in this order:
 1. Undo for every roll: CLR also takes back OK and F1 + OK. DONE: only the segments, MODEs and DIVISIONs come back
    (segment_before_, segment_tracks_ in app_roll.cpp), one level like the others; a scene store or recall, a load,

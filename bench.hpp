@@ -14,7 +14,7 @@
 
 namespace ceremony {
 
-enum BenchCaseId { kBenchDefault, kBenchEffects, kBenchStress, kBenchMax, kBenchCases };
+enum BenchCaseId { kBenchDefault, kBenchEffects, kBenchStress, kBenchMax, kBenchMaxBounce, kBenchCases };
 extern const char *const kBenchCaseNames[kBenchCases];   // 5 characters at most
 constexpr int kBenchBars = 8;            // measured a case, after one bar not measured (the start)
 constexpr uint32_t kBenchFrames = 288000;   // the bench's own sample: 6 s of stereo at 48 kHz
@@ -25,9 +25,12 @@ constexpr int kBenchTempo = 120;
 //   FX     DEFLT with both sends full on every track, the delay's wear all on, the reverb at 24 kHz and largest
 //   STRES  every track droning at 2x through every stage, all 32 modulators routed to everything, both effects
 //          worn: as in v0.2.0, so its figures compare with earlier units' and builds'
-//   MAX    the most ceremony can be made to do: STRES with kBenchInsert on every track and, while it plays, every
-//          PERFORM effect held hard (set in the app's service_bench). tests/test_stress_project.cpp writes it for
+//   MAX    the most ceremony can be made to do: STRES with every track a sequence hitting on every 1/16T step, all
+//          four modulators WAVEs, TUNE on, BODY, kBenchInsert on every track and, while it plays, every PERFORM
+//          effect held hard (set in the app's service_bench). tests/test_stress_project.cpp writes it for
 //          tools/profile.py
+//   MAXB   MAX with BOUNCE in place of HALO: in the emulator its peak is the higher (2026-12-18: 49.0 % to 44.7 %),
+//          HALO's mean, and its cache misses (which only the unit charges) are the greater; so both
 void bench_project(int which, Project &p, uint32_t frames);
 
 // MAX's insert on every track, and which of the PERFORM effects that read the ring is heard: the dearest of each, in
@@ -37,6 +40,10 @@ void bench_project(int which, Project &p, uint32_t frames);
 // held or not makes no difference. Since TONE's loops went to cl6x (2026-12-17, tools/bench.py's MAX, mean / p99): HALO
 // 31.0 / 31.9, DUST 26.5 / 27.3, TONE 25.7 / 26.8, CHIME 25.3 / 26.4, TWIN 24.8 / 25.7, VOWEL 24.8 / 25.7, none
 // 20.3 / 21.2: HALO is now the dearest; 29.3 / 30.2 once its line's read and write went to cl6x too.
+// 2026-12-18, tools/bench.py's MAX with BODY, mean / peak, against HALO's 38.7 / 39.7 (sweep in PLAN.md, "BENCH's
+// worst case"): every modulator a WAVE 39.8 / 40.2, TURING 38.2, ENV 37.7; TUNE on 39.3 / 40.3; sequenced 38.9 / 43.5;
+// BOUNCE (GAP 0) 28.3 / 44.4, CHIME 29.3, DUST 30.5, TONE 29.8, TWIN and VOWEL 28.9; LPG 38.6, NOTCH 35.8; heard,
+// SEEK, SKIP and PHASE within 0.1 of REVERSE.
 constexpr int kBenchInsert = kInsertHalo, kBenchReader = kPfReverse;
 constexpr uint32_t kBenchHeld = (1u << kPerformEffects) - 1;
 

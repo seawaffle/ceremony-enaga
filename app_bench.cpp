@@ -42,7 +42,7 @@ void Ceremony::service_bench() {
         tempo_set_ = kBenchTempo;
         enaga::clock::set_tempo(float(kBenchTempo));
         perform_release_all();
-        if (bench_case_ == kBenchMax) {
+        if (bench_case_ >= kBenchMax) {
             for (int e = 0; e < kPerformEffects; e++) engine_.perform_pressure[e] = 127;
             engine_.perform_feed = 0;     // every track
             engine_.perform_reader = (kBenchHeld >> kBenchReader) & 1u ? kBenchReader : -1;

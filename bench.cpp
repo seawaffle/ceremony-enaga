@@ -4,7 +4,7 @@
 
 namespace ceremony {
 
-const char *const kBenchCaseNames[kBenchCases] = {"DEFLT", "FX", "STRES", "MAX"};
+const char *const kBenchCaseNames[kBenchCases] = {"DEFLT", "FX", "STRES", "MAX", "MAXB"};
 
 void bench_project(int which, Project &p, uint32_t frames) {
     for (int g = 0; g < kGlobalParamCount; g++) p.global[g] = int16_t(kGlobalParams[g].initial);
@@ -75,11 +75,24 @@ void bench_project(int which, Project &p, uint32_t frames) {
     }
     if (which == kBenchStress) return;
 
+    p.global[kTune] = 1;                                   // SPEED snapped to a scale, every block
     for (TrackSnapshot &tr : p.current.tracks) {
-        tr.values[kInsert] = kBenchInsert;
-        tr.values[kInsertA] = 100;                         // HALO's longest blur (DUST's densest)
-        tr.values[kInsertB] = 0;                           // (TONE's shortest hold: the most windows caught)
+        tr.values[kMode] = 1;                              // a sequence, hitting on every 1/16T step (THRESHOLD 0,
+        tr.values[kDivision] = kDivisionCount - 1;         // though its modulator moves it): all eight at once, the
+        tr.values[kThreshold] = 0;                         // peaks; still playing every frame (a hit outlasts a step)
+        for (int m = 0; m < kMods; m++) tr.mods[m][kModType] = kWave;   // the dearest type
+        tr.values[kFilterD] = 100;                         // BODY, the band-pass's dearer loop: its modulator (60) can't
+                                                           // take it to 0, where STRES's, an envelope's, always did
         tr.values[kInsertMix] = 100;
+        if (which == kBenchMaxBounce) {
+            tr.values[kInsert] = kInsertBounce;
+            tr.values[kInsertA] = 0;                       // the shortest GAP: a train's bounces all in a few steps
+            tr.values[kInsertB] = 0;                       // the slowest fall: the most bounces
+        } else {
+            tr.values[kInsert] = kBenchInsert;
+            tr.values[kInsertA] = 100;                     // HALO's longest blur (DUST's densest)
+            tr.values[kInsertB] = 0;                       // (TONE's shortest hold: the most windows caught)
+        }
     }
 }
 
