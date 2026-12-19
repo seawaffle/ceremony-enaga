@@ -29,8 +29,8 @@ constexpr int kBenchTempo = 120;
 //          four modulators WAVEs, TUNE on, BODY, kBenchInsert on every track and, while it plays, every PERFORM
 //          effect held hard (set in the app's service_bench). tests/test_stress_project.cpp writes it for
 //          tools/profile.py
-//   MAXB   MAX with BOUNCE in place of HALO: in the emulator its peak is the higher (2026-12-18: 49.0 % to 44.7 %),
-//          HALO's mean, and its cache misses (which only the unit charges) are the greater; so both
+//   MAXB   MAX with BOUNCE in place of HALO, whose peak was the higher in the emulator (48.8 % to 44.7 %) until its
+//          loop went to cl6x (31.8 %); kept to watch it, and for the unit, which charges cache misses
 void bench_project(int which, Project &p, uint32_t frames);
 
 // MAX's insert on every track, and which of the PERFORM effects that read the ring is heard: the dearest of each, in

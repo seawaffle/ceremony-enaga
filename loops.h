@@ -131,6 +131,12 @@ void cer_line_write16(uint16_t *line, uint32_t mask, uint32_t at, const float *i
 void cer_allpass16(uint16_t *buf, uint32_t mask, uint32_t at, uint32_t back, float g, float *x, int n);
 void cer_halo_out(const float *w_l, const float *w_r, float *l, float *r, float mix, int n);
 
+// The BOUNCE insert (insert.cpp): catch writes n frames into ring (stereo, interleaved) as int16, x held to +-3.9999
+// times scale; play adds the caught frames from `at` of a bounce `len` long, x g, faded in and out over `fade` frames
+// (inv = 1 / fade; none when fade is 0).
+void cer_grain_catch(int16_t *ring, const float *l, const float *r, int n, float scale);
+void cer_grain_play(const int16_t *ring, int at, int len, int fade, float inv, float g, float *l, float *r, int n);
+
 // The VOWEL insert (insert.cpp): three band-passes in parallel on both sides, k = b0 a1 a2 each (b1 0, b2 -b0); state:
 // 12 a side (left, right): x1 x2, then each formant's y1 y2 at 2, 6, 10; l, r become dry x themselves + wet x the sum.
 void cer_vowel(float *l, float *r, int n, const float *k, float *state, float dry, float wet);

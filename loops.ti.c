@@ -645,6 +645,28 @@ void cer_tone_mix(const float *restrict wet, const float *restrict old, float s0
     }
 }
 
+void cer_grain_catch(int16_t *restrict ring, const float *restrict l, const float *restrict r, int n, float scale) {
+    for (int i = 0; i < n; i++) {
+        float a = l[i], b = r[i];
+        a = a < -3.9999f ? -3.9999f : a > 3.9999f ? 3.9999f : a;
+        b = b < -3.9999f ? -3.9999f : b > 3.9999f ? 3.9999f : b;
+        ring[2 * i] = (int16_t)(int)(a * scale);
+        ring[2 * i + 1] = (int16_t)(int)(b * scale);
+    }
+}
+
+void cer_grain_play(const int16_t *restrict ring, int at, int len, int fade, float inv, float g, float *restrict l,
+                    float *restrict r, int n) {
+    for (int i = 0; i < n; i++) {
+        const int k = at + i, to_end = len - 1 - k;
+        const float in = fade > 0 && k < fade ? (float)k * inv : 1.0f;
+        const float out = fade > 0 && to_end < fade ? (float)to_end * inv : 1.0f;
+        const float gain = g * in * out;
+        l[i] += gain * (float)ring[2 * k];
+        r[i] += gain * (float)ring[2 * k + 1];
+    }
+}
+
 void cer_settings(const int16_t *restrict values, const int8_t *restrict route, const int8_t *restrict depth,
                   const int8_t *restrict can, const float *restrict mod, const float *restrict lo,
                   const float *restrict hi, const float *restrict range, float *restrict v,

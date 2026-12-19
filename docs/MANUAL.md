@@ -557,7 +557,7 @@ It plays five cases. DEFLT is a fresh project; FX works both effects hard; STRES
 double speed through every stage, with all 32 modulators, and is the same as in earlier versions, so its figures
 can be compared. MAX is the most ceremony can be made to do at once: STRES with every track a sequence hitting on
 every step together, every modulator a WAVE, TUNE on, BODY, HALO inserts on every track and every PERFORM effect
-held. MAXB is MAX with BOUNCE in place of HALO, whose peaks can be higher. Three things can add to MAX that BENCH doesn't do: a computer playing the device's USB audio
+held. MAXB is MAX with BOUNCE in place of HALO. Three things can add to MAX that BENCH doesn't do: a computer playing the device's USB audio
 (3-4 % more), the tracks going out over USB, and recording a take.
 
 ## If something seems wrong

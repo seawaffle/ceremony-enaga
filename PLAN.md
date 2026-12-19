@@ -439,6 +439,12 @@ p99: DEFLT 14.0 / 13.7 / 13.8, FX 15.0 / 14.6 / 14.7, STRES 20.0 / 19.1 / 19.9, 
 46.9, + take, visualizer, PERFORM 43.1 / 45.8 / 47.3, 0 overruns. Profile (stress + USB + take): cer_allpass16 (HALO)
 9.5 % of the time, cer_biquad2_body_stereo 4.8 %, cer_drive_stereo 3.0 %. At the unit's 1.9-2.5 x on peaks MAXB
 could reach 90-100 %: to measure on the unit; BOUNCE's loop to cl6x (as TONE's and HALO's went) is the lever.
+BOUNCE's loop to cl6x (user: "move BOUNCE's loop to cl6x", same day): cer_grain_catch (the whole block's dry frames,
+first: a bounce only sounds frames caught before it) and cer_grain_play (a bounce's frames with its fades as selects),
+Insert::bounce stepping in runs between the bounces' starts (the wait taken down by whole runs, exact under 2^24).
+Bit-identical to the per-frame loop over 31 M frames (4 GAPs x 3 GRAVITYs x 2 MIXes x blocks of 64, 63, 17, 1, with
+strikes in trains and clamped input; a scratch test, and a deliberately broken fade did differ). MAXB 48.8 / 40.6 /
+46.4 -> 31.8 / 27.5 / 30.2 (peak / mean / p99): under MAX again.
 
 Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18. Agreed, in this order:
 1. Undo for every roll: CLR also takes back OK and F1 + OK. DONE: only the segments, MODEs and DIVISIONs come back

@@ -313,35 +313,48 @@ void Insert::bounce(float a, float b, float mix, float *l, float *r, int n) {
     struck_ = false;
     if (!bouncing_ || !rings_) return;
     const float ratio = bounce_ratio(b);
-    for (int i = 0; i < n; i++) {
-        if (caught_frames_ < kGrainMax) {
-            rings_[2 * caught_frames_] = int16_t(int(clamp(l[i], -3.9999f, 3.9999f) * kGrainScale));
-            rings_[2 * caught_frames_ + 1] = int16_t(int(clamp(r[i], -3.9999f, 3.9999f) * kGrainScale));
-            caught_frames_++;
-        }
-        if (!last_ && --wait_ <= 0.0f) {   // the next bounce
-            gap_ *= ratio;
-            wait_ = gap_;
-            grain_len_ = int(gap_);
-            if (uint32_t(grain_len_) > caught_frames_) grain_len_ = int(caught_frames_);
-            grain_at_ = 0;
-            grain_loud_ = loud_;
-            loud_ *= kBounceLoss;
-            last_ = gap_ < kBuzzEnd || loud_ < kQuietEnd;
-        }
-        if (grain_at_ >= 0) {
-            const int fade = grain_len_ / 4 < kGrainFade ? grain_len_ / 4 : kGrainFade;
-            const int to_end = grain_len_ - 1 - grain_at_;
-            float g = grain_loud_ * mix * (1.0f / kGrainScale);
-            if (fade > 0 && grain_at_ < fade) g *= float(grain_at_) * reciprocal(float(fade));
-            if (fade > 0 && to_end < fade) g *= float(to_end) * reciprocal(float(fade));
-            l[i] += g * float(rings_[2 * grain_at_]);
-            r[i] += g * float(rings_[2 * grain_at_ + 1]);
-            if (++grain_at_ >= grain_len_) {
-                grain_at_ = -1;
-                if (last_) { bouncing_ = false; break; }
+    if (caught_frames_ < kGrainMax) {   // the block's dry frames first: a bounce sounds only frames caught before it
+        const int m = kGrainMax - caught_frames_ < uint32_t(n) ? int(kGrainMax - caught_frames_) : n;
+        cer_grain_catch(rings_ + 2 * caught_frames_, l, r, m, kGrainScale);
+        caught_frames_ += uint32_t(m);
+    }
+    // In runs: a frame that may start the next bounce, then the frames after it that can't. Each frame takes one
+    // from the wait; the one that would take it to 0 or under starts a bounce instead.
+    for (int i = 0; i < n;) {
+        if (!last_) {
+            if (wait_ <= 1.0f) {
+                gap_ *= ratio;
+                wait_ = gap_;
+                grain_len_ = int(gap_);
+                if (uint32_t(grain_len_) > caught_frames_) grain_len_ = int(caught_frames_);
+                grain_at_ = 0;
+                grain_loud_ = loud_;
+                loud_ *= kBounceLoss;
+                last_ = gap_ < kBuzzEnd || loud_ < kQuietEnd;
+            } else {
+                wait_ -= 1.0f;
             }
         }
+        int m = n - i;
+        if (!last_) {   // frames after this one that start nothing: ceil(wait) - 1 (wait > 0 here)
+            int after = int(wait_);
+            if (float(after) == wait_) after--;
+            if (after + 1 < m) m = after + 1;
+            wait_ -= float(m - 1);   // exact: whole frames off a wait under 2^24
+        }
+        if (grain_at_ >= 0) {
+            const int left = grain_len_ - grain_at_, p = left < m ? left : m;
+            const int fade = grain_len_ / 4 < kGrainFade ? grain_len_ / 4 : kGrainFade;
+            const float g = grain_loud_ * mix * (1.0f / kGrainScale);
+            cer_grain_play(rings_, grain_at_, grain_len_, fade, fade > 0 ? reciprocal(float(fade)) : 0.0f, g, l + i,
+                           r + i, p);
+            grain_at_ += p;
+            if (grain_at_ >= grain_len_) {
+                grain_at_ = -1;
+                if (last_) { bouncing_ = false; return; }
+            }
+        }
+        i += m;
     }
 }
 
