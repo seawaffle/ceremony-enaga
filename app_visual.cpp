@@ -28,16 +28,20 @@ void Ceremony::draw_visual(enaga::Canvas &canvas) {
         v.level = visual_level_[t];
         v.drone = sh.values[kMode] == 0;
         v.crush = sh.effective[kBits] <= 12 || sh.effective[kDecimate] <= 180;
-        v.halo = sh.values[kInsert] == kInsertHalo;
-        v.dust = sh.values[kInsert] == kInsertDust;
+        const float mix = float(sh.effective[kInsertMix]) * 0.01f;   // as heard, its modulator's too
+        v.halo = sh.values[kInsert] == kInsertHalo ? mix : 0.0f;
+        v.dust = sh.values[kInsert] == kInsertDust ? mix : 0.0f;
         v.hit = audible && sh.triggers != visual_triggers_[t];
         v.cross = audible && sh.segment_serial != visual_serial_[t];
         visual_triggers_[t] = sh.triggers;
         visual_serial_[t] = sh.segment_serial;
     }
     const uint32_t held = engine_.perform_held;
-    float held_s[kPerformEffects];
-    for (int e = 0; e < kPerformEffects; e++) {
+    float held_s[kPerformEffects], amount[kPerformEffects];
+    const float push = float(engine_.global[kPerfPush]) * (0.01f / 127.0f);
+    for (int e = 0; e < kPerformEffects; e++) {   // amount: as PERFORM's cells show it, the knob and the pressure
+        amount[e] = float(engine_.global[kPerfSkip + e]) * 0.01f;
+        if ((held >> e) & 1u) amount[e] = clamp01(amount[e] + float(engine_.perform_pressure[e]) * push);
         if (!((held >> e) & 1u)) visual_held_ms_[e] = 0;
         else if (!visual_held_ms_[e]) visual_held_ms_[e] = now_ ? now_ : 1;
         held_s[e] = visual_held_ms_[e] ? float(now_ - visual_held_ms_[e]) * 0.001f : 0.0f;
@@ -45,7 +49,7 @@ void Ceremony::draw_visual(enaga::Canvas &canvas) {
     const Visual::Knobs knobs = {float(engine_.global[kVisTrail]) * 0.01f, float(engine_.global[kVisStir]) * 0.01f,
                                  float(engine_.global[kVisTear]) * 0.01f, float(engine_.global[kVisPour]) * 0.01f,
                                  float(engine_.global[kVisLathe]) * 0.01f};
-    visual_.frame(tracks, knobs, held, held_s, float(now_ - visual_ms_) * 0.001f, canvas.data());
+    visual_.frame(tracks, knobs, held, held_s, amount, float(now_ - visual_ms_) * 0.001f, canvas.data());
     visual_ms_ = now_;
     int last = -1;   // the knob (or VALUE) last turned, along the bottom
     for (int k = 0; k < 5; k++)

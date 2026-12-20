@@ -511,7 +511,12 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    thresholds, the one nearest the wanted hits-differ with about as many hits. Applied in place (apply_in_place):
    values at once, set_segment only where it moved, a reset only where MODE changed. CLR undoes in place. 0 %:
    nothing, and the undo kept. tests: test_dice (each strength's reach), test_app (F1 + CLR, CLR, 0 %).
-6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX (today: the type alone).
+6. The visualizer: PERFORM pressure, and HALO / DUST following their insert's MIX. BUILT (2026-12-19): Visual::frame
+   takes each effect's amount as PERFORM's cells show it (knob + pressure x PRESSURE); SKIP's band thins with its
+   loop (16, 8, 4, 2 rows, 1 for the tone), REVERSE runs the currents faster, DROPOUT's bands wider and more, FREEZE
+   wears the held ink (its WEAR), SEEK jumps every 8 frames down to 2, PHASE's lag 1-24 by amount (was by time),
+   AGE's pace x 0.25-1.75. HALO and DUST: the insert's effective MIX (Track.halo / dust floats). Checked in the
+   emulator: SKIP, PHASE, DROPOUT at pressure 0 and 120.
 7. Insert refinements: CHIME strikes vary, DUST in clusters, TONE breathing in its window, VOWEL's formants lagging.
 Later, not soon: rhythmic digital errors. Not wanted (user): CREEP capture, gradual scene recall, sample
 substitution, scene editing, COMB, DUAL, roll marks, preview controls; the review's other inserts and visual modes.

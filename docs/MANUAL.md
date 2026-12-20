@@ -414,13 +414,15 @@ screen's key leaves and lets go of everything.
 **F1 + F2**: the whole screen becomes ink in water. Each track is an unseen current circling the screen, stirring the
 ink as strongly as the track is loud. A drone pours ink where its current is; a sequence's hit drops a ring that spreads
 and smears; a track crossing to a new segment (a scene, DRIFT) drops a bright one. A crushed track's ink is blocky, a
-HALO track's wide and soft, and a DUST track scatters specks. A muted track, or a stopped transport, stirs nothing.
+HALO track's wide and soft, and a DUST track scatters specks, each as much as its insert's MIX. A muted track, or a stopped transport, stirs nothing.
 
 The music goes on as everywhere else. The pads work as on [PERFORM](#perform): the upper ones hold the effects, the lower
 ones choose the tracks, F1 + a lower pad mutes, and STEP recalls scenes. The effects also act on the ink: SKIP repeats
 a band of it, REVERSE turns the currents back, DROPOUT blacks out bands, FREEZE holds it, SEEK jumps it about, PHASE
-smears its right half, and AGE wears it down. What they do stays when you let go, and the currents carry it on. Any
-other screen's key leaves.
+smears its right half, and AGE wears it down, each as hard as you push it: SKIP's band thins as its loop shortens,
+REVERSE runs faster, DROPOUT's bands come wider and more, FREEZE wears the held ink, SEEK jumps more often, PHASE
+smears further, AGE wears faster. What they do stays when you let go, and the currents carry it on. Any other
+screen's key leaves.
 
 **VALUE** turns **LATHE** (F1 + VALUE: in fives): the water becomes a spinning record. Each track is a needle at its own
 distance from the middle, cutting its level into its groove as the disc turns under it, and its hits drop marbling, ink

@@ -154,14 +154,14 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
         float sx, sy;
         source(t, sx, sy);
         if (tr.level >= 0.02f && tr.drone && pour > 0.0f) {
-            const int r = tr.halo ? 5 : 2;
+            const int r = 2 + int(3.0f * tr.halo + 0.5f);   // HALO: wider and fainter, as far as its MIX
             const float v = tr.level * 0.25f * pour * frames;
             for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++) {
                     if (dx * dx + dy * dy > r * r) continue;
                     const int x = int(sx) + dx, y = int(sy) + dy;
                     if (tr.crush) put(x & ~3, y & ~3, v * 0.5f);
-                    else put(x, y, tr.halo ? v * 0.35f : v);
+                    else put(x, y, v * (1.0f - 0.65f * tr.halo));
                 }
         }
         if (tr.level >= 0.02f && lathe_ > 0.01f) {
@@ -169,15 +169,15 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
             put(int(sx), int(sy), v);
             put(int(sx + 0.5f), int(sy + 0.5f), v * 0.5f);
         }
-        if (tr.level >= 0.02f && tr.dust)
-            for (int n = 0; n < 3; n++) put(int(sx + (random() - 0.5f) * 50.0f), int(sy + (random() - 0.5f) * 50.0f), tr.level * 0.8f);
+        if (tr.level >= 0.02f && tr.dust > 0.0f)   // DUST: up to three specks a frame, as many as its MIX
+            for (int n = 0; n < 3; n++) if (random() < tr.dust) put(int(sx + (random() - 0.5f) * 50.0f), int(sy + (random() - 0.5f) * 50.0f), tr.level * 0.8f);
         if (!tr.hit && !tr.cross) continue;
         const float ring = (tr.cross ? 1.0f : tr.level * 0.9f * splash) * (1.0f - lathe_);
         if (ring > 0.01f && ring_count_ < kRings) {
             Ring &g = rings_[ring_count_++];
             g.x = sx; g.y = sy; g.r = 1.0f; g.life = 1.0f;
             g.v = ring;
-            g.blocky = tr.crush; g.wide = tr.halo;
+            g.blocky = tr.crush; g.wide = tr.halo >= 0.5f;
         }
         if (lathe_ > 0.02f && drop_count_ < kDrops) {
             tone_ ^= uint8_t(1u << t);
@@ -216,14 +216,18 @@ void Visual::step(const Track *tracks, const Knobs &knobs, float dt, int dir) {
     }
 }
 
-void Visual::frame(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s, float dt, uint8_t *pixels) {
+void Visual::frame(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s, const float *amount,
+                   float dt, uint8_t *pixels) {
     if (!field_) {
         for (int i = 0; i < N * N; i++) pixels[i] = 0;
         return;
     }
     dt = clamp(dt, 0.0f, 0.1f);
-    if (!((held >> kPfFreeze) & 1u)) step(tracks, knobs, dt, (held >> kPfReverse) & 1u ? -1 : 1);
-    effects(tracks, knobs, held, held_s);
+    if (!((held >> kPfFreeze) & 1u)) {   // REVERSE: the currents run back, faster pushed harder
+        const bool back = (held >> kPfReverse) & 1u;
+        step(tracks, knobs, back ? dt * (1.0f + amount[kPfReverse]) : dt, back ? -1 : 1);
+    }
+    effects(tracks, knobs, held, held_s, amount);
     if (spin_ == 0.0f && knobs.lathe <= 0.0f) {
         cer_ink_show(field_, pixels, N * N);
     } else {   // turned with the disc: a groove every other pixel out, and past the disc's edge nothing
@@ -237,7 +241,7 @@ void Visual::frame(const Track *tracks, const Knobs &knobs, uint32_t held, const
 // GLITCH's language, and the PERFORM effects held, worked into the ink itself: what they do stays when they are let
 // go, and the currents carry it on. A hit tears a band sideways now and then (TEAR: how often and how far), a new
 // segment always.
-void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s) {
+void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, const float *held_s, const float *amount) {
     uint16_t *f = field_;
     for (int t = 0; t < 8; t++) {
         const bool tear = tracks[t].cross || (tracks[t].hit && random() < knobs.tear * 0.5f);
@@ -250,38 +254,42 @@ void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, con
             for (int x = 0; x < N; x++) f[y * N + x] = row[x];
         }
     }
-    if ((held >> kPfSkip) & 1u) {   // a band, caught as the pad went down, over and over below itself
-        if (strip_y_ < 0) {
-            strip_y_ = 20 + int(random() * 80.0f);
-            strip_h_ = 6 + int(random() * 10.0f);
+    if ((held >> kPfSkip) & 1u) {   // a band, caught as the pad went down, over and over below itself: as the loop
+        if (strip_y_ < 0) {        // shortens, fewer of its rows, more often, down to one (the tone)
+            strip_y_ = 20 + int(random() * 60.0f);
+            strip_h_ = 16;
             for (int i = 0; i < strip_h_ * N; i++) strip_[i] = f[strip_y_ * N + i];
         }
-        for (int r = 0; r < 4; r++) {
-            const int y = strip_y_ + r * strip_h_;
-            if (y + strip_h_ <= N) for (int i = 0; i < strip_h_ * N; i++) f[y * N + i] = strip_[i];
-        }
+        float hz;
+        const float beats = Perform::skip_beats(amount[kPfSkip], &hz);
+        const int h = beats >= 1.0f ? 16 : beats >= 0.5f ? 8 : beats >= 0.25f ? 4 : beats > 0.0f ? 2 : 1;
+        for (int y = strip_y_; y + h <= N && y < strip_y_ + 64; y += h)
+            for (int i = 0; i < h * N; i++) f[y * N + i] = strip_[i];
     } else {
         strip_y_ = -1;
     }
-    if ((held >> kPfPhase) & 1u) {   // the right half smeared after the left, further the longer it is held
-        const int lag = 1 + int(held_s[kPfPhase] * 8.0f) % 24;
+    if ((held >> kPfPhase) & 1u) {   // the right half smeared after the left, further pushed harder
+        const int lag = 1 + int(amount[kPfPhase] * 23.0f);
         for (int y = 0; y < N; y++) {
             uint16_t *row = f + y * N;
             for (int x = N - 1; x >= 64; x--) row[x] = uint16_t((uint32_t(row[x - lag]) + row[x]) >> 1);
         }
     }
-    if ((held >> kPfSeek) & 1u && frames_ % 6 == 0) {   // the ink jumping about, a jump at a time
+    // SEEK: the ink jumping about, a jump at a time, as often as its jumps (every 8 frames to every 2)
+    if ((held >> kPfSeek) & 1u && frames_ % uint32_t(2 + int(6.0f * Perform::seek_beats(amount[kPfSeek]))) == 0) {
         const int sx = int((random() - 0.5f) * 60.0f), sy = int((random() - 0.5f) * 60.0f);
         for (int i = 0; i < N * N; i++) back_[i] = f[i];   // back_ is written whole by the next step
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++) f[y * N + x] = back_[wrap(y + sy) * N + wrap(x + sx)];
     }
-    if ((held >> kPfDropout) & 1u) {   // bands gone black, new ones every tenth of a second
-        if (frames_ % 3 == 0) {
-            band_count_ = 1 + int(random() * 3.0f);
+    if ((held >> kPfDropout) & 1u) {   // bands gone black, new ones every tenth of a second: more and wider pushed
+        if (frames_ % 3 == 0) {        // harder, as the holes come more often
+            const float a = amount[kPfDropout];
+            band_count_ = 1 + int(random() * (1.0f + 2.0f * a) + 0.5f * a);
+            if (band_count_ > 3) band_count_ = 3;
             for (int k = 0; k < band_count_; k++) {
                 bands_[k][0] = int(random() * float(N));
-                bands_[k][1] = 2 + int(random() * 14.0f);
+                bands_[k][1] = 2 + int(random() * (4.0f + 14.0f * a));
                 bands_[k][2] = random() < 0.5f;
             }
         }
@@ -289,8 +297,13 @@ void Visual::effects(const Track *tracks, const Knobs &knobs, uint32_t held, con
             for (int a = bands_[k][0]; a < bands_[k][0] + bands_[k][1] && a < N; a++)
                 for (int b = 0; b < N; b++) f[bands_[k][2] ? b * N + a : a * N + b] = 0;
     }
-    if ((held >> kPfAge) & 1u) {   // fewer greys and more of the ink worn away, the longer it is held
-        const float age = held_s[kPfAge];
+    if ((held >> kPfFreeze) & 1u && amount[kPfFreeze] > 0.0f) {   // the frozen ink worn as the loop is: FREEZE's
+        const float wear = amount[kPfFreeze] * 0.02f;                // WEAR, a frame's (it adds up)
+        for (int i = 0; i < N * N; i++)
+            if (random() < wear) f[i] = uint16_t((uint32_t(f[i]) * 3u) >> 2);
+    }
+    if ((held >> kPfAge) & 1u) {   // fewer greys and more of the ink worn away, the longer and harder it is held
+        const float age = held_s[kPfAge] * (0.25f + 1.5f * amount[kPfAge]);   // the default, 40 %: as before, 0.85
         const uint32_t levels = age > 4.66f ? 2u : uint32_t(16 - int(age * 3.0f)), scale = 65535u / levels;
         const float wear = (age * 0.12f > 0.7f ? 0.7f : age * 0.12f) * 0.125f;   // a frame's: it adds up
         for (int i = 0; i < N * N; i++) {
