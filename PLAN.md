@@ -445,6 +445,11 @@ Insert::bounce stepping in runs between the bounces' starts (the wait taken down
 Bit-identical to the per-frame loop over 31 M frames (4 GAPs x 3 GRAVITYs x 2 MIXes x blocks of 64, 63, 17, 1, with
 strikes in trains and clamped input; a scratch test, and a deliberately broken fade did differ). MAXB 48.8 / 40.6 /
 46.4 -> 31.8 / 27.5 / 30.2 (peak / mean / p99): under MAX again.
+On the unit (2026-12-19, d3d0195, Enaga c9977b6: still "1.0.0", with card_space), peak / mean / p99: DEFLT 23.6 /
+19.7 / 22.6, FX 26.9 / 21.7 / 25.4, STRES 39.6 / 30.2 / 35.2, MAX 70.8 / 62.0 / 66.9, MAXB 49.0 / 41.5 / 47.3; 0
+overruns, Enaga's peak since start 84.4 %. Unit / emulator on MAX and MAXB about 1.5-1.6 x (peak and mean), under the
+1.9-2.1 x feared: BODY on all eight is about 5-6 points of MAX on the unit; kept as it is (user asked "is body too
+heavy to keep?": no).
 
 Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18. Agreed, in this order:
 1. Undo for every roll: CLR also takes back OK and F1 + OK. DONE: only the segments, MODEs and DIVISIONs come back
