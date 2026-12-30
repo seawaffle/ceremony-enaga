@@ -29,13 +29,19 @@ int main() {
     for (auto &g : a.global) g = int16_t(rand() % 300);
     fill(a.current); for (auto &s : a.scenes) fill(s);
     a.active_scene = 7;
+    a.sample_first = 123456789;
     static uint8_t buf[Project::kMaxBytes];
     uint32_t n = a.write(buf, sizeof buf);
     printf("bytes %u\n", n);
     if (!n || !b.read(buf, n)) { puts("FAIL read"); return 1; }
-    bool ok = !strcmp(a.sample_path, b.sample_path) && !memcmp(a.global, b.global, sizeof a.global) && a.active_scene == b.active_scene && same_snap(a.current, b.current);
+    bool ok = !strcmp(a.sample_path, b.sample_path) && !memcmp(a.global, b.global, sizeof a.global) && a.active_scene == b.active_scene && a.sample_first == b.sample_first && same_snap(a.current, b.current);
     for (int i = 0; i < kScenes; i++) ok = ok && same_snap(a.scenes[i], b.scenes[i]);
     if (b.read(buf, n - 1)) { puts("FAIL truncated accepted"); return 1; }
+    // A file from before sample_first ends at the scenes: read, its window at the file's start.
+    if (!b.read(buf, n - 4) || b.sample_first != 0 || !same_snap(a.scenes[kScenes - 1], b.scenes[kScenes - 1])) {
+        puts("FAIL a file without sample_first");
+        return 1;
+    }
     buf[0] = 'X'; if (b.read(buf, n)) { puts("FAIL bad magic accepted"); return 1; }
     puts(ok ? "PASS roundtrip" : "FAIL mismatch");
     return ok ? 0 : 1;

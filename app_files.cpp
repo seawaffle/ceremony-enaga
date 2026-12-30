@@ -89,7 +89,9 @@ void Ceremony::file_chosen() {
 
 void Ceremony::load_sample(const char *path) {
     pending_project_ = false;
-    if (!loader_.start(path)) { notice_.show(loader_.error_text()); return; }
+    // A file too long to hold whole: a window from anywhere in it, another every load (the moment of the press
+    // stirred in, or the first load after switching on would always find the same one).
+    if (!loader_.start_anywhere(path, random_.next() ^ now_ * 2654435761u)) { notice_.show(loader_.error_text()); return; }
     copy_text(loading_path_, path, sizeof loading_path_);   // the project's own once it has loaded
     notice_.show("LOADING...", 60000);
 }
@@ -103,7 +105,7 @@ bool Ceremony::load_project(const char *path, bool report) {
         if (report) notice_.show("NOT A PROJECT");
         return false;
     }
-    if (!loader_.start(incoming_->sample_path)) {
+    if (!loader_.start(incoming_->sample_path, incoming_->sample_first)) {   // the window its segments are of
         if (report) notice_.show("SAMPLE MISSING");
         return false;
     }
@@ -150,6 +152,7 @@ void Ceremony::sample_loaded() {
     roll_all_tracks_ = 0;
     segment_tracks_ = 0;
     roll_count_ = 0;                      // a page's roll undone now would put the old values on the new
+    sample_first_ = loader_.first_frame();
     Sample s = loader_.take();
     old_sample_ = sample_.data;           // freed once the engine has let go of it
     sample_ = s;
@@ -179,8 +182,8 @@ void Ceremony::sample_loaded() {
         drift_.settle(-1);
         project_name_[0] = 0;
         settings_.set("NAME", "");
-        if (loader_.truncated()) {   // only the start was kept: say how much of how long
-            notice_.show(Line().add("LOADED ").add(mm_ss(sample_.frames, sample_.rate).text()).add(" OF ")
+        if (loader_.truncated()) {   // only a window of it was kept: say where it starts, of how long
+            notice_.show(Line().add("FROM ").add(mm_ss(sample_first_, sample_.rate).text()).add(" OF ")
                              .add(mm_ss(loader_.file_frames(), sample_.rate).text()), 4000);
         } else {
             notice_.show("SAMPLE LOADED");
@@ -203,6 +206,7 @@ bool Ceremony::save_project(const char *path) {
 
 uint32_t Ceremony::write_project() {
     copy_text(project_->sample_path, sample_path_, sizeof project_->sample_path);
+    project_->sample_first = sample_first_;
     for (int g = 0; g < kGlobalParamCount; g++) project_->global[g] = engine_.global[g];
     project_->current.capture(engine_);
     for (int i = 0; i < kScenes; i++) project_->scenes[i] = scenes_[i];

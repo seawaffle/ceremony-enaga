@@ -28,8 +28,21 @@ int16_t convert(const uint8_t *p, uint32_t bytes, uint32_t encoding) {
 
 }  // namespace
 
-bool SampleLoader::start(const char *path) {
+bool SampleLoader::start(const char *path, uint32_t first) {
     cancel();
+    first_ = first;
+    anywhere_ = false;
+    return open(path);
+}
+
+bool SampleLoader::start_anywhere(const char *path, uint32_t roll) {
+    cancel();
+    roll_ = roll;
+    anywhere_ = true;
+    return open(path);
+}
+
+bool SampleLoader::open(const char *path) {
     file_frames_ = 0;
     truncated_ = false;
     if (!buffer_) buffer_ = new (std::nothrow) uint8_t[kChunk];
@@ -71,8 +84,15 @@ void SampleLoader::header_read(int32_t result) {
     uint32_t frames = data_bytes / frame_bytes;
     sample_.channels = file_channels_ >= 2 ? 2 : 1;
     file_frames_ = frames;
-    truncated_ = frames > kMaxSamples / sample_.channels;
-    if (truncated_) frames = kMaxSamples / sample_.channels;   // keep the start
+    const uint32_t room = max_samples_ / sample_.channels;
+    truncated_ = frames > room;
+    if (truncated_) {   // a window of it: the place asked for, or any (a file of 2 GiB or more: of its first 2 GiB)
+        const uint32_t spare = frames - room;
+        first_ = anywhere_ ? roll_ % (spare + 1) : first_ > spare ? spare : first_;
+        frames = room;
+    } else {
+        first_ = 0;
+    }
     if (frames < 64) { fail("TOO SHORT"); return; }
     sample_.frames = frames;
     sample_.rate = format.rate;
@@ -86,7 +106,7 @@ void SampleLoader::allocate() {
     sample_.data = new (std::nothrow) int16_t[sample_.frames * sample_.channels];
     if (!sample_.data) { state_ = waiting_for_room; return; }
     frames_read_ = 0;
-    if (file_.seek(data_offset_) < 0) { fail("SEEK ERROR"); return; }
+    if (file_.seek(data_offset_ + first_ * file_channels_ * bytes_per_sample_) < 0) { fail("SEEK ERROR"); return; }
     state_ = reading_data;
     next_chunk();
 }

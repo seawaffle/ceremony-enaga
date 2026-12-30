@@ -395,6 +395,7 @@ private:
     Sample sample_;
     int16_t *old_sample_ = nullptr;
     char sample_path_[256] = {};             // the sample playing's: what a save records
+    uint32_t sample_first_ = 0;              // and, of a file too long to hold whole, where its window starts
     char loading_path_[256] = {};            // the one loading's, until it has
     char pending_path_[256] = {};
     enum class Ask : uint8_t { load_sample, load_project, save_over };

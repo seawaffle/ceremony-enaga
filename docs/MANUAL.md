@@ -76,8 +76,10 @@ division.
 - A new sample **clears all sixteen scenes**, since they describe segments of the old one. ceremony asks first. Save
   the project if you want to come back to it.
 - WAVs can be mono or stereo, at any bit depth a WAV usually has.
-- Long files keep their start: up to about 7 minutes of 48 kHz stereo, or 14 of mono. The screen then says how much was
-  kept, as in `LOADED 7:16 OF 8:11`.
+- Long files give a piece of themselves: about 7 minutes of 48 kHz stereo, or 14 of mono, from anywhere in the file,
+  and a different piece every time you load it. The screen says where it starts, as in `FROM 43:10 OF 121:33`. A
+  project remembers which piece it had, so it comes back as it was. Of a file of 2 GiB or more, only the first 2 GiB
+  are reached.
 - The old sample plays on while the new one loads. If both don't fit in memory, the old one is let go first and there is
   silence until the new one is in.
 

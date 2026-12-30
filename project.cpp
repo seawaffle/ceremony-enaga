@@ -35,6 +35,7 @@ public:
     uint32_t u32() { if (!room(4)) return 0; uint32_t v = enaga::bytes::load_le32(in_ + at_); at_ += 4; return v; }
     void raw(void *p, uint32_t n) { if (room(n)) { memcpy(p, in_ + at_, n); at_ += n; } }
     bool ok() const { return ok_; }
+    uint32_t left() const { return ok_ ? n_ - at_ : 0; }
 
 private:
     bool room(uint32_t n) { ok_ = ok_ && at_ + n <= n_; return ok_; }
@@ -141,6 +142,7 @@ uint32_t Project::write(uint8_t *out, uint32_t max) const {
     for (int16_t v : global) w.u16(uint16_t(v));
     write_snapshot(w, current);
     for (const Snapshot &s : scenes) write_snapshot(w, s);
+    w.u32(sample_first);
     return w.size();
 }
 
@@ -168,6 +170,7 @@ bool Project::read(const uint8_t *in, uint32_t bytes) {
         read_snapshot(r, s, c);
     }
     active_scene = scene >= 0 && scene < kScenes ? scene : -1;
+    sample_first = r.left() ? r.u32() : 0;   // a file from before it ends here; a few bytes more are a file cut short
     return r.ok();
 }
 

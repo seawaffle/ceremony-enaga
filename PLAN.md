@@ -50,6 +50,22 @@ then http://127.0.0.1:8766 and Enable audio (`-- --labels drum` for CyDrums labe
   13M", "CARD ..." while Enaga counts, "NO CARD"), bright under 10 minutes; Take::minutes_left, tests/test_take.cpp.
   This was the review's blocked "card time left" (brief: build/BRIEF-ENAGA-FREE-SPACE.md).
 
+## Long files: a window from anywhere (2026-12-30; user: "random on every load sounds right")
+- Enaga 1.1.0 is out (2026-12-29). Rebuilt and tested with its release SDK (enaga-sdk-v1.1.0, cl6x 8.5.0.LTS).
+- A file over kMaxSamples used to keep its start. LOAD SAMPLE now takes a window from anywhere in it, another every
+  load (SampleLoader::start_anywhere; the roll is random_ with the press's time stirred in, since random_ starts
+  from the same seed at every switch-on). Our own loader seeks there: Enaga's load_region isn't used.
+- The project keeps the window's first frame (Project::sample_first, a u32 after the scenes: files from before read
+  as 0, and versions before this read the new files, though they load the file's start). LOAD PROJECT and the
+  autosave load that window; one past the file's end (the file cut shorter since) goes to the last that fits.
+- Notice: `FROM 43:10 OF 121:33` (21 characters at most: the kept length gave way to the place).
+- The user accepted: the file's start can't be chosen; a load loses the old window unless the project was saved.
+- Files of 2 GiB or more: File::size reads 0x7FFFFFFF, so only the first 2 GiB are reached (as before).
+- tests/test_sample.cpp (the loader, a low limit), test_project (the field, a file without it), test_app (a 40 MiB
+  file: saved and loaded, another load, the autosave). Host and build only: not run in the emulator or on a unit.
+- test_insert leaked under --sanitize (the BOUNCE helper made an Insert a call, and an Insert never frees its
+  rings): the helper's Insert is static now. --sanitize: 20 of 20.
+
 ## Update to Enaga 1.0.0 (2026-12-16, Enaga a929a2a, v1.0.0's SDK)
 - Built for 1.0.0 (enaga-app.json): it won't start on 0.6.0 (APP ENTRY FAILED); from here every 1.x runs it.
 - Param format functions take (value, out, size, user); every Param table written by field name, as 1.0 asks.

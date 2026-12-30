@@ -1,6 +1,7 @@
 // What a scene or a project holds, and the project file: the sample's path, the project parameters, the current
 // state of the tracks and the sixteen scenes. The file stores how many parameters of each kind it was written
-// with, so a later version with more parameters still reads it (the new ones take their defaults).
+// with, so a later version with more parameters still reads it (the new ones take their defaults). What was added
+// since goes after the scenes, where a version before it stops reading: sample_first (absent: 0).
 #pragma once
 
 #include <stdint.h>
@@ -33,6 +34,7 @@ struct Snapshot {
 
 struct Project {
     char sample_path[256] = {};
+    uint32_t sample_first = 0;            // of a sample too long to hold whole: the file's frame the window starts at
     int16_t global[kGlobalParamCount];
     Snapshot current;
     Snapshot scenes[kScenes];

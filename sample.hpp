@@ -20,7 +20,11 @@ class SampleLoader {
 public:
     static constexpr uint32_t kMaxSamples = 40u * 1024 * 1024;   // 80 MiB of int16: ~7 minutes of 48 kHz stereo
 
-    bool start(const char *path);      // false if it could not open the file
+    // false if it could not open the file. A file too long to hold whole (more than kMaxSamples) gives a window of
+    // it: from frame `first` (a project's; brought back inside the file), or anywhere in it, `roll` (any number,
+    // a random one) choosing where.
+    bool start(const char *path, uint32_t first = 0);
+    bool start_anywhere(const char *path, uint32_t roll);
     bool busy() const { return state_ == reading_header || state_ == reading_data || state_ == waiting_for_room; }
     bool done() const { return state_ == finished; }
     bool failed() const { return state_ == error; }
@@ -29,9 +33,12 @@ public:
     // can (the sample playing, say) and calls retry(); if there is still no room, it fails (NOT ENOUGH MEMORY).
     bool waiting_room() const { return state_ == waiting_for_room; }
     void retry();
-    // The file's whole length in frames, and whether only its start was kept (more than kMaxSamples).
+    // The file's whole length in frames, whether only a window of it was kept (more than kMaxSamples), and the
+    // frame of the file the window starts at (0 for a file kept whole).
     uint32_t file_frames() const { return file_frames_; }
     bool truncated() const { return truncated_; }
+    uint32_t first_frame() const { return first_; }
+    void limit(uint32_t samples) { max_samples_ = samples; }   // for the tests: a long file without 80 MiB of one
     uint32_t progress_percent() const;
     // The result, once done(); the caller owns `data` from then on.
     Sample take();
@@ -39,6 +46,7 @@ public:
 
 private:
     enum State { idle, reading_header, reading_data, waiting_for_room, finished, error };
+    bool open(const char *path);
     void allocate();
     void header_read(int32_t result);
     void chunk_read(int32_t result);
@@ -52,7 +60,8 @@ private:
     Sample sample_;
     uint32_t file_channels_ = 0, bytes_per_sample_ = 0, encoding_ = 0;
     uint32_t frames_read_ = 0, file_frames_ = 0, data_offset_ = 0;
-    bool truncated_ = false;
+    uint32_t max_samples_ = kMaxSamples, first_ = 0, roll_ = 0;
+    bool truncated_ = false, anywhere_ = false;
     const char *error_ = "";
 };
 

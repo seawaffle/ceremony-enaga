@@ -257,7 +257,7 @@ int main() {
     t.check("TWIN on a sequence: both hit and both end", peak(r, 1000, 4000) > 0.05f && peak(l, 8000, 23000) < 0.001f && peak(r, 8000, 23000) < 0.001f);
     {   // BOUNCE: a 10 ms burst struck at frame 0 (and, with `again`, at `again` too)
         auto bounce = [&](float mix, int again, int blocks) {
-            Insert b;
+            static Insert b;   // one for every run (an Insert keeps its rings for good); init clears it
             b.init(3);
             std::vector<float> out;
             for (int k = 0; k < blocks; k++) {

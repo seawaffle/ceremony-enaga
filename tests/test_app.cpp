@@ -15,6 +15,7 @@
 
 #include "../params.hpp"
 #include "../project.hpp"
+#include "../sample.hpp"
 
 extern "C" const enaga_app_t *enaga_app_main(void);
 
@@ -93,6 +94,21 @@ std::vector<uint8_t> wav(float hz) {          // half a second of a sine, 16-bit
     std::memcpy(&w[36], "data", 4); put32(40, bytes);
     for (uint32_t i = 0; i < frames; i++) put16(44 + 2 * int(i), uint16_t(int16_t(8000 * std::sin(6.2831853f * hz * i / 48000))));
     return w;
+}
+
+// A file too long to hold whole: 8-bit mono, kLongSpare frames more than the loader keeps. Only the cases that
+// load it put it on the card (40 MiB); in /SAMPLES it lists after BAD.WAV.
+constexpr uint32_t kLongSpare = 1000000;
+enum { kLong = 3 };
+void long_wav() {
+    const uint32_t frames = SampleLoader::kMaxSamples + kLongSpare;
+    std::vector<uint8_t> w(44 + frames, 128);
+    auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) w[at + i] = uint8_t(v >> 8 * i); };
+    auto put16 = [&](int at, uint32_t v) { w[at] = uint8_t(v); w[at + 1] = uint8_t(v >> 8); };
+    std::memcpy(&w[0], "RIFF", 4); put32(4, 36 + frames); std::memcpy(&w[8], "WAVEfmt ", 8);
+    put32(16, 16); put16(20, 1); put16(22, 1); put32(24, 48000); put32(28, 48000); put16(32, 1); put16(34, 8);
+    std::memcpy(&w[36], "data", 4); put32(40, frames);
+    card_file("/SAMPLES/LONG.WAV", w);
 }
 
 // A project of `sample` at `bpm`: every track as a new project's, and scene 2 stored as they are.
@@ -671,6 +687,67 @@ int main() {
         c.check("UNSAVED=0", unsaved() == 0);
         return 0;
     }, restored_unsaved);
+
+    // ---- A file too long to hold whole
+
+    isolated("a long file's window is kept by the project", [](Checks &c) {
+        load_sample(kLong, false);
+        pump(1500);
+        roll_tracks();
+        save_as();                               // PROJECT1.CMY
+        Project saved;
+        c.check("PROJECT1.CMY written", read_project(kData + "/PROJECT1.CMY", saved));
+        c.check("its sample", !std::strcmp(saved.sample_path, "/SAMPLES/LONG.WAV"));
+        c.check("a window inside the file", saved.sample_first <= kLongSpare);
+        c.check("not the file's start", saved.sample_first > 0);
+        load_sample(kA, true);                   // a short one between: no window
+        load_project(kProject1);
+        pump(1500);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("the long file again", !std::strcmp(now.sample_path, "/SAMPLES/LONG.WAV"));
+        c.check("the same window", now.sample_first == saved.sample_first);
+        c.check("its tracks as saved", same_snapshot(now.current, saved.current));
+        return 0;
+    }, long_wav);
+
+    isolated("another load of a long file finds another window", [](Checks &c) {
+        load_sample(kLong, false);
+        pump(1500);
+        save_as();
+        Project first;
+        c.check("PROJECT1.CMY written", read_project(kData + "/PROJECT1.CMY", first));
+        load_sample(kLong, true);
+        pump(1500);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("inside the file", now.sample_first <= kLongSpare);
+        c.check("somewhere else", now.sample_first != first.sample_first);
+        return 0;
+    }, long_wav);
+
+    isolated("the autosave brings a long file's window back, and one past the end goes to the end", [](Checks &c) {
+        pump(1500);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("the long file", !std::strcmp(now.sample_path, "/SAMPLES/LONG.WAV"));
+        c.check("the last window", now.sample_first == kLongSpare);
+        return 0;
+    }, [] {
+        long_wav();
+        Project *last = make_project("/SAMPLES/LONG.WAV", 66);
+        last->sample_first = kLongSpare + 5000;   // the file has been cut shorter since, say
+        put_project(kData + "/AUTOSAVE.CMY", *last);
+        delete last;
+    });
+
+    isolated("a short file has no window", [](Checks &c) {
+        load_sample(kA, false);
+        Project now;
+        c.check("autosave", finish(now));
+        c.check("sample_first 0", now.sample_first == 0);
+        return 0;
+    });
 
     std::printf("%d of %d cases passed\n", g_cases - g_failed, g_cases);
     return g_failed ? 1 : 0;
