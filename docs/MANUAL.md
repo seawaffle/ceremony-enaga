@@ -398,7 +398,9 @@ screen's key leaves and lets go of everything.
 | **AGE** | Wears the sound out the longer it is held | Sooner |
 
 - **Knob A** is where the effect you pressed last starts. **Knob B**, PRESS, is how far pressure pushes it; at 0 the pads
-  only switch. While you hold a pad, NOW shows where it has got to.
+  only switch. While you hold a pad, NOW shows where it has got to. From SKIP's own 1/8, a medium press plays 1/16 and
+  1/32, and only a hard one a note. SKIP, REVERSE and SEEK stay on a length while your hand drifts a little; press
+  clearly harder or lighter to move on.
 - SKIP, REVERSE, SEEK and PHASE replace each other: the last one pressed is heard, and the one before it comes back when
   you let go. The rest combine freely.
 - The delay and reverb still hear the tracks as they were, so their tails carry on under a skip.

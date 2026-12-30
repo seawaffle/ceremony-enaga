@@ -108,7 +108,7 @@ int main() {
     }
 
     // SKIP as a tone: the period of its pitch.
-    for (float amount : {0.56f, 0.8f, 1.0f}) {
+    for (float amount : {0.76f, 0.9f, 1.0f}) {
         float hz;
         t.check("a tone", Perform::skip_beats(amount, &hz) == 0.0f);
         fresh(at);
@@ -130,9 +130,37 @@ int main() {
         fresh(at);
         Stereo u;
         play(perform, at, 20, hold(kPfSkip, 0.0f), u);          // a 1/4, just begun
-        play(perform, at, 40, hold(kPfSkip, 0.5f), u);          // a 1/32: 3,000 frames, the last of them
+        play(perform, at, 40, hold(kPfSkip, 0.6f), u);          // a 1/32: 3,000 frames, the last of them
         const uint32_t head = perform.head[0];
         t.check("SKIP shortened mid-pass: in the new loop already", kPress - head <= 3000 + 96);
+    }
+
+    // A hand held steady drifts: the step holds until the amount is clearly past the next one's edge (kStay), and a
+    // tone's until it is past the next tone's by less than a tone (a lean plays every note).
+    t.check("stay: 1/16 kept just past 1/32's edge", Perform::stay(2, 0.56f, Perform::skip_step, 4) == 2);
+    t.check("stay: 1/32 once clearly past", Perform::stay(2, 0.60f, Perform::skip_step, 4) == 3);
+    t.check("stay: 1/32 kept just under its edge", Perform::stay(3, 0.52f, Perform::skip_step, 4) == 3);
+    t.check("stay: back to 1/16 once clearly under", Perform::stay(3, 0.50f, Perform::skip_step, 4) == 2);
+    t.check("stay: a tone kept just past the next", Perform::stay(9, 0.827f, Perform::skip_step, 4) == 9);
+    t.check("stay: the next tone within one", Perform::stay(9, 0.834f, Perform::skip_step, 4) == 10);
+    t.check("stay: a jump goes all the way", Perform::stay(1, 0.95f, Perform::skip_step, 4) == Perform::skip_step(0.95f - Perform::kStay));
+    t.check("stay: REVERSE too", Perform::stay(1, 0.52f, Perform::reverse_step, 99) == 1 && Perform::stay(1, 0.56f, Perform::reverse_step, 99) == 2);
+    {   // in the audio: 1/16 (6,000 frames) held at 0.50, the hand drifting to 0.57, still 1/16; at 0.62, 1/32
+        auto period = [](const Stereo &s, size_t from, int p) {
+            float off = 0;
+            for (size_t i = from; i < from + 3000; i++) off = std::fmax(off, std::fabs(s.l[i] - s.l[i + size_t(p)]));
+            return off;
+        };
+        fresh(at);
+        Stereo s;
+        play(perform, at, 100, hold(kPfSkip, 0.50f), s);
+        play(perform, at, 300, hold(kPfSkip, 0.57f), s);
+        const float six = period(s, 100 * 64 + 2000, 6000), three = period(s, 100 * 64 + 2000, 3000);
+        play(perform, at, 300, hold(kPfSkip, 0.62f), s);
+        const float after = period(s, 400 * 64 + 2000, 3000);
+        std::printf("SKIP drifting 0.50 to 0.57: off a 1/16 %.5f, a 1/32 %.5f; at 0.62 off a 1/32 %.5f\n", double(six), double(three), double(after));
+        t.check("SKIP: a drift past the edge keeps the 1/16", six < 0.001f && three > 0.01f);
+        t.check("SKIP: clearly past it, the 1/32", after < 0.001f);
     }
 
     // REVERSE: backwards from the press.

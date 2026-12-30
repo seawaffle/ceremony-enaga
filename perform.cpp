@@ -26,22 +26,41 @@ float fit(float frames) {
 
 }  // namespace
 
-float Perform::skip_beats(float a, float *hz) {
+int Perform::skip_step(float a) {
+    if (a < 0.10f) return 0;
+    if (a < 0.35f) return 1;
+    if (a < 0.55f) return 2;
+    if (a < 0.75f) return 3;
+    const int k = int((a - 0.75f) * (20.0f / 0.25f));
+    return 4 + (k > 20 ? 20 : k);
+}
+
+float Perform::skip_beats_at(int step, float *hz) {
     *hz = 0.0f;
-    if (a < 0.10f) return 1.0f;
-    if (a < 0.25f) return 0.5f;
-    if (a < 0.40f) return 0.25f;
-    if (a < 0.55f) return 0.125f;
+    if (step < 4) return 1.0f / float(1 << step);
     // Twenty steps of a major pentatonic from A0, 27.5 Hz, so leaning in plays a scale and not a siren.
     static const float kScale[5] = {0.0f, 2.0f, 4.0f, 7.0f, 9.0f};
-    int k = int((a - 0.55f) * (20.0f / 0.45f));
-    if (k > 20) k = 20;
+    const int k = step - 4;
     *hz = 27.5f * enaga::dsp::exp2(float(k / 5) + kScale[k % 5] * (1.0f / 12.0f));
     return 0.0f;
 }
 
-float Perform::reverse_beats(float a) { return a < 0.25f ? 2.0f : a < 0.5f ? 1.0f : a < 0.75f ? 0.5f : 0.25f; }
-float Perform::seek_beats(float a) { return a < 0.25f ? 1.0f : a < 0.5f ? 0.5f : a < 0.75f ? 0.25f : 0.125f; }
+float Perform::skip_beats(float a, float *hz) { return skip_beats_at(skip_step(a), hz); }
+int Perform::reverse_step(float a) { return a < 0.25f ? 0 : a < 0.5f ? 1 : a < 0.75f ? 2 : 3; }
+int Perform::seek_step(float a) { return a < 0.25f ? 0 : a < 0.5f ? 1 : a < 0.75f ? 2 : 3; }
+float Perform::reverse_beats(float a) { return 2.0f / float(1 << reverse_step(a)); }
+float Perform::seek_beats(float a) { return 1.0f / float(1 << seek_step(a)); }
+
+// The step for `amount`, but `last` kept until the amount is past the next one's edge by kStay (between tones, steps
+// from `tones` on: kStayTone, under one tone's width, so a lean plays every note).
+int Perform::stay(int last, float amount, int (*step)(float), int tones) {
+    const int s = step(amount);
+    if (last < 0 || s == last) return s;
+    const float band = s >= tones && last >= tones ? kStayTone : kStay;
+    if (s > last) { const int t = step(amount - band); return t > last ? t : last; }
+    const int t = step(amount + band);
+    return t < last ? t : last;
+}
 
 bool Perform::init() {
     if (!ring_) ring_ = new (std::nothrow) int16_t[2 * kSize];
@@ -65,7 +84,8 @@ void Perform::begin(int reader, float beat, const Settings &s) {
     end_ = at;
     countdown_ = 0;
     if (reader == kPfSkip || reader == kPfPhase) {
-        float hz, beats = reader == kPfPhase ? 1.0f : skip_beats(s.amount[kPfSkip], &hz);
+        const int step = skip_step_ >= 0 ? skip_step_ : skip_step(s.amount[kPfSkip]);
+        float hz, beats = reader == kPfPhase ? 1.0f : skip_beats_at(step, &hz);
         const float length = beats > 0 ? fit(beats * beat) : kRate * enaga::dsp::reciprocal(hz);
         for (RingHead &h : heads_) h.jump(end_ - uint32_t(length + 0.5f), 1, wet_ > 0 ? kJumpFade : 0);
     }
@@ -74,6 +94,9 @@ void Perform::begin(int reader, float beat, const Settings &s) {
 void Perform::process(float *l, float *r, int n, const Settings &s) {
     if (!ring_) return;
     const float beat = s.beat < 1.0f ? 24000.0f : s.beat;
+    skip_step_ = (s.held >> kPfSkip) & 1u ? stay(skip_step_, s.amount[kPfSkip], skip_step, 4) : -1;
+    reverse_step_ = (s.held >> kPfReverse) & 1u ? stay(reverse_step_, s.amount[kPfReverse], reverse_step, 99) : -1;
+    seek_step_ = (s.held >> kPfSeek) & 1u ? stay(seek_step_, s.amount[kPfSeek], seek_step, 99) : -1;
     if (s.reader >= 0 && s.reader != reader_) begin(s.reader, beat, s);
     if (s.reader < 0 && wet_ <= 0) reader_ = -1;
 
@@ -92,7 +115,7 @@ void Perform::process(float *l, float *r, int n, const Settings &s) {
         float a[ENAGA_BLOCK_FRAMES], b[ENAGA_BLOCK_FRAMES];
         if (reader_ == kPfSkip) {
             float hz;
-            const float beats = skip_beats(s.amount[kPfSkip], &hz);
+            const float beats = skip_beats_at(skip_step_ >= 0 ? skip_step_ : skip_step(s.amount[kPfSkip]), &hz);
             const int length = int((beats > 0 ? fit(beats * beat) : kRate * enaga::dsp::reciprocal(hz)) + 0.5f);
             heads_[0].loop(ring_, kMask, 0, a, n, end_, length);
             heads_[1].loop(ring_, kMask, 1, b, n, end_, length);
@@ -107,11 +130,13 @@ void Perform::process(float *l, float *r, int n, const Settings &s) {
                     uint32_t to;
                     int dir = 1;
                     if (reader_ == kPfReverse) {
-                        countdown_ = int(fit(reverse_beats(s.amount[kPfReverse]) * beat));
+                        const int step = reverse_step_ >= 0 ? reverse_step_ : reverse_step(s.amount[kPfReverse]);
+                        countdown_ = int(fit(2.0f / float(1 << step) * beat));
                         to = now - 1u;
                         dir = -1;
                     } else {
-                        countdown_ = int(fit(seek_beats(s.amount[kPfSeek]) * beat));
+                        const int step = seek_step_ >= 0 ? seek_step_ : seek_step(s.amount[kPfSeek]);
+                        countdown_ = int(fit(1.0f / float(1 << step) * beat));
                         const float sixteenth = beat * 0.25f;
                         const int places = int(kSeekBack * enaga::dsp::reciprocal(sixteenth));
                         to = now - uint32_t(float(1 + int(random() * float(places))) * sixteenth);

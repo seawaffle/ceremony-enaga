@@ -517,6 +517,16 @@ Design review (build/DESIGN_REVIEW.md), worked through with the user 2026-12-18.
    wears the held ink (its WEAR), SEEK jumps every 8 frames down to 2, PHASE's lag 1-24 by amount (was by time),
    AGE's pace x 0.25-1.75. HALO and DUST: the insert's effective MIX (Track.halo / dust floats). Checked in the
    emulator: SKIP, PHASE, DROPOUT at pressure 0 and 120.
+   Pressure (user: "pressure on the skip pad seems to ramp very quickly"; logged on the unit 2026-12-19, SKIP pad):
+   light 1,450-1,550 raw, pressure ~0; medium raw 2,300-2,700, pressure starting at 27 (~0.3 s in) and wandering
+   27-55 while held "steady"; hard 3,200-3,300, starting at 75, 126 within ~0.3 s; a slow lean 0-98 smoothly over
+   ~10 s, most of it between raw 2,200 and 2,900. Enaga's pressure starts at the whole cubed reading, not from 0
+   (firmware, deliberate). SKIP's steps were 1/16 at pressure 13, 1/32 at 32, tones from 51: a medium press ran
+   through all three. Now (user: "do 1 and 2"): 1/4 under 0.10, 1/8 to 0.35, 1/16 to 0.55, 1/32 to 0.75, the 21
+   tones over 0.75-1 (from the default 15 %: 1/16 at pressure ~25, 1/32 at ~51, tones from ~76); and Perform::stay
+   holds SKIP's, REVERSE's and SEEK's step while held until the amount is kStay (0.04, ~5 of pressure) past the
+   next edge, kStayTone (0.006) between tones. SKIP's knob in a saved project: 25-34 now 1/8 (was 1/16), 40-54 1/16
+   (was 1/32), 55-74 1/32 (was a tone), 75+ a lower tone than before. Not done: a rise at the press (pressure swept up from 0), left out.
 7. Insert refinements: CHIME strikes vary, DUST in clusters, TONE breathing in its window, VOWEL's formants lagging.
 Later, not soon: rhythmic digital errors. Not wanted (user): CREEP capture, gradual scene recall, sample
 substitution, scene editing, COMB, DUAL, roll marks, preview controls; the review's other inserts and visual modes.
